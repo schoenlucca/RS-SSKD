@@ -89,7 +89,11 @@ def main(argv=None):
         print(f"Aviso: {sorted(clash)} também estão no treino ou na validação de {pasta}.")
 
     size = crops[0].tamanho
-    labels = load_coco(require(args.coco, "o arquivo COCO"), size)
+    offsets = {c.arquivo: c.desloc for c in crops if c.desloc}
+    if offsets:
+        print(f"{len(offsets)} imagens rotuladas na foto RGB: polígonos movidos para as bandas "
+              "pelo deslocamento medido na exportação.")
+    labels = load_coco(require(args.coco, "o arquivo COCO"), size, offsets)
     rows, missing, per_flight = [], [], {}
     captures: dict[str, dict] = {}
     for c in crops:
@@ -105,6 +109,7 @@ def main(argv=None):
         piece = np.ascontiguousarray(bands[:, y0:y0 + t, x0:x0 + t])
         meta = {"voo": c.voo, "disparo": c.disparo, "y0": y0, "x0": x0, "escala": c.escala,
                 "recorte": t, "arquivo": c.arquivo, "rotulador": args.rotulador,
+                "fonte": c.fonte, "desloc_rgb": c.desloc,
                 "rotulos": Path(args.coco).name}
         rows.append({"bands": piece.tobytes(), "bands_shape": list(piece.shape),
                      "bands_dtype": "uint8", "band_metadata": json.dumps(meta),

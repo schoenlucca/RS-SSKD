@@ -6,13 +6,24 @@ ficam para a reunião.
 
 ## O material
 
-- `rotulagem/imagens/`: recortes de 512×512 da foto original, em **falsa cor**
-  (NIR em vermelho, vermelho em verde, verde em azul). Vegetação viva aparece em
-  vermelho ou rosa; solo e estrada em azul-claro; sombra em preto.
-- `rotulagem/manifesto.json`: de onde veio cada recorte. **Não apague nem
-  edite**; ele é necessário para importar os rótulos.
-- Os recortes vêm de voos que não entram no treino nem na validação.
-- Quantidade e tamanho: **[a definir]** (sugestão: 50 recortes de 512×512).
+- `rotulagem/<voo>/imagens/`: as **fotos inteiras** (1000×1000), coloridas
+  (a foto RGB do disparo, opção `--rgb`). A foto RGB vem de outra câmera e fica
+  deslocada de alguns pixels das bandas: o deslocamento é medido foto a foto na
+  exportação e desfeito na importação. Sem `--rgb`, as imagens saem em **falsa
+  cor** (NIR em vermelho, vermelho em verde, verde em azul; vegetação em
+  vermelho ou rosa, solo em azul-claro, sombra em preto), já alinhadas.
+- `rotulagem/<voo>/manifesto.json`: de onde veio cada imagem e o deslocamento
+  da foto RGB. **Não apague nem edite**; ele é necessário para importar os
+  rótulos.
+- Quantidade: **50 fotos por voo**, escolhidas a intervalos iguais ao longo do
+  voo (`--uniforme`), a pelo menos 5 disparos umas das outras (conferido: a
+  essa distância as fotos não se sobrepõem). Lucca rotula o voo de 28/01/2025
+  (chuvoso); Felipe, o de 28/08/2024 (seco).
+- O voo de 28/01/2025 está no treino do aluno (`--permitir-treino`): as fotos
+  rotuladas que forem para validação ou teste precisam sair do treino antes de
+  avaliar, e o aluno é retreinado.
+- Rotular **à mão**, sem a segmentação automática (SAM) da ferramenta: a
+  referência não pode favorecer um dos métodos comparados.
 
 ## As regras
 

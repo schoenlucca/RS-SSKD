@@ -29,6 +29,14 @@ Duas variantes (scripts/export_for_labeling.py):
     voo inteiro sem deixar trechos de fora;
   - foto inteira: o recorte é a foto toda (o maior quadrado múltiplo de
     1/escala que cabe nela; nas fotos de 1000×1000 do Mavic 3M, a foto toda).
+
+Rotular na foto colorida (rgb=True em export_crops): a imagem mostrada é a
+foto RGB do disparo (o _D.JPG), mais natural de ver, mas ela vem de outra
+câmera e fica deslocada de alguns pixels em relação às bandas. O
+deslocamento é medido foto a foto (correlação de fase entre o canal verde
+da foto e a banda verde, com precisão de 0,1 pixel) e gravado no manifesto;
+na importação (scripts/import_labels.py), os polígonos são movidos por ele e
+caem sobre as bandas, que são o que o modelo vê.
 """
 
 from __future__ import annotations
@@ -54,6 +62,8 @@ class Crop:
     x0: int
     tamanho: int                 # lado, em pixels da foto original
     escala: float                # redução do modelo (0,5: 512 -> 256)
+    fonte: str = "falsa_cor"     # imagem mostrada a quem rotula: "falsa_cor" ou "rgb"
+    desloc: list[float] | None = None   # (dy, dx): ponto na foto RGB + desloc = ponto nas bandas
 
 
 def _uniform(candidates: list[Capture], n: int, gap: int) -> list[Capture]:
@@ -141,10 +151,45 @@ def false_color(bands: np.ndarray) -> np.ndarray:
     return np.dstack(out).astype(np.uint8)
 
 
+def rgb_path(capture: Capture) -> Path:
+    """A foto RGB (_D.JPG) do mesmo disparo, achada pelo número (o horário
+    no nome pode diferir em 1 segundo do das bandas)."""
+    folder = capture.paths["NIR"].parent
+    found = [f for f in folder.iterdir()
+             if f.name.upper().endswith(f"_{capture.number}_D.JPG")]
+    if not found:
+        raise FileNotFoundError(f"Não achei a foto RGB (_D.JPG) do disparo {capture.key} "
+                                f"em {folder}.")
+    return sorted(found)[0]
+
+
+def load_rgb(capture: Capture, shape: tuple[int, int]) -> np.ndarray:
+    """(H, W, 3) uint8 da foto RGB, no tamanho das bandas (redimensionada se preciso)."""
+    from PIL import Image
+
+    with Image.open(rgb_path(capture)) as im:
+        im = im.convert("RGB")
+        if im.size != (shape[1], shape[0]):
+            im = im.resize((shape[1], shape[0]), Image.BILINEAR)
+        return np.asarray(im)
+
+
+def rgb_offset(rgb: np.ndarray, green_band: np.ndarray) -> tuple[float, float]:
+    """(dy, dx) que leva um ponto da foto RGB para as bandas: correlação de
+    fase entre o canal verde da foto e a banda verde, a 0,1 pixel."""
+    from skimage.registration import phase_cross_correlation
+
+    shift = phase_cross_correlation(green_band.astype(np.float64),
+                                    rgb[..., 1].astype(np.float64), upsample_factor=10)[0]
+    return float(shift[0]), float(shift[1])
+
+
 def export_crops(source: str | Path, crops: list[Crop], out_dir: str | Path,
-                 notes: dict | None = None) -> Path:
-    """Grava as imagens em falsa cor e o manifesto.json com a origem de cada
-    uma (e `notes`, se houver, como "observacoes")."""
+                 notes: dict | None = None, rgb: bool = False) -> Path:
+    """Grava as imagens (falsa cor, ou a foto RGB com rgb=True) e o
+    manifesto.json com a origem de cada uma (e `notes`, se houver, como
+    "observacoes"). Com rgb=True, cada recorte guarda o deslocamento da
+    foto RGB em relação às bandas (campo desloc)."""
     from PIL import Image
 
     out_dir = Path(out_dir)
@@ -153,9 +198,21 @@ def export_crops(source: str | Path, crops: list[Crop], out_dir: str | Path,
     for crop in crops:
         if crop.voo not in by_flight:
             by_flight[crop.voo] = {c.key: c for c in find_captures(Path(source) / crop.voo)}
-        bands = read_capture(by_flight[crop.voo][crop.disparo], scale=1.0)
-        piece = bands[:, crop.y0:crop.y0 + crop.tamanho, crop.x0:crop.x0 + crop.tamanho]
-        Image.fromarray(false_color(piece)).save(out_dir / "imagens" / crop.arquivo)
+        capture = by_flight[crop.voo][crop.disparo]
+        bands = read_capture(capture, scale=1.0)
+        window = (slice(crop.y0, crop.y0 + crop.tamanho), slice(crop.x0, crop.x0 + crop.tamanho))
+        if rgb:
+            photo = load_rgb(capture, bands.shape[1:])
+            dy, dx = rgb_offset(photo, bands[BAND_ORDER.index("G")])
+            if max(abs(dy), abs(dx)) > 10:
+                print(f"Aviso: deslocamento grande na foto {capture.key} ({dy:.1f}, {dx:.1f} px); "
+                      "confira o alinhamento.")
+            crop.fonte, crop.desloc = "rgb", [round(dy, 2), round(dx, 2)]
+            Image.fromarray(np.ascontiguousarray(photo[window])).save(
+                out_dir / "imagens" / crop.arquivo)
+        else:
+            piece = bands[(slice(None),) + window]
+            Image.fromarray(false_color(piece)).save(out_dir / "imagens" / crop.arquivo)
     manifest = {"origem": str(source), "recortes": [asdict(c) for c in crops]}
     if notes:
         manifest["observacoes"] = notes

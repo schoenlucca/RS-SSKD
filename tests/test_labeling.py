@@ -102,3 +102,35 @@ def test_permitir_voo_do_treino_fica_anotado(tmp_path):
     assert len(main(comum + ["--permitir-treino", "--foto-inteira"])) == 1
     manif = json.loads((tmp_path / "rot" / "manifesto.json").read_text(encoding="utf-8"))
     assert manif["observacoes"]["voos_no_treino_ou_validacao"] == {"A": "train"}
+
+
+def _voo_com_rgb(pasta: Path, nome: str, n: int, desloc=(2, -1), lado: int = 200) -> Path:
+    """Voo com textura e a foto RGB (_D.JPG) deslocada de `desloc` pixels:
+    o que está em p nas bandas aparece em p + desloc na foto."""
+    from scipy import ndimage as ndi
+
+    d = pasta / nome
+    d.mkdir(parents=True)
+    rng = np.random.default_rng(0)
+    for k in range(1, n + 1):
+        tex = ndi.gaussian_filter(rng.random((lado, lado)), 3)
+        tex = ((tex - tex.min()) / (tex.max() - tex.min()) * 200 + 20).astype(np.uint8)
+        stamp = f"20250128{100000 + k:06d}"
+        for b in BAND_ORDER:
+            Image.fromarray(tex).save(d / f"processed-DJI_{stamp}_{k:04d}_MS_{b}.TIF")
+        moved = np.roll(tex, desloc, axis=(0, 1))
+        # horário da foto RGB 1 s diferente, como acontece no voo real
+        Image.fromarray(np.dstack([moved] * 3)).save(
+            d / f"processed-DJI_{stamp[:-1]}9_{k:04d}_D.JPG", quality=95)
+    return d
+
+
+def test_foto_rgb_com_deslocamento_medido(tmp_path):
+    _voo_com_rgb(tmp_path, "A", 2)
+    crops = choose_crops(tmp_path, ["A"], n=1, whole=True)
+    manif = export_crops(tmp_path, crops, tmp_path / "rot", rgb=True)
+    _, (c,) = load_manifest(manif)
+    assert c.fonte == "rgb"
+    assert c.desloc == pytest.approx([-2, 1], abs=0.3)      # foto + desloc = bandas
+    im = np.asarray(Image.open(tmp_path / "rot" / "imagens" / c.arquivo))
+    assert im.shape == (200, 200, 3)

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("pyarrow")
-from test_labeling import _voo  # noqa: E402
+from test_labeling import _voo, _voo_com_rgb  # noqa: E402
 
 from rsskd.coco import downscale_labels, original_name, rasterize  # noqa: E402
 
@@ -109,3 +109,27 @@ def test_importar_foto_inteira_de_voo_do_treino(tmp_path):
     s = AgmlTreeCrowns(tmp_path / "c", split="test")[0]
     assert s.bands.shape == (4, 300, 300)                  # 600 -> 300
     assert (mask_to_instances(s.mask) == 1).sum() == pytest.approx(100 * 100, rel=0.05)
+
+
+def test_poligono_da_foto_rgb_cai_nas_bandas(tmp_path):
+    from export_for_labeling import main as exportar
+    from import_labels import main as importar
+
+    from rsskd.data import AgmlTreeCrowns, mask_to_instances
+
+    _voo_com_rgb(tmp_path / "proj", "T", 1, desloc=(4, -6))
+    (crop,) = exportar(["--voos", "T", "--origem", str(tmp_path / "proj"), "--n", "1",
+                        "--foto-inteira", "--rgb", "--pasta", str(tmp_path / "c"),
+                        "--saida", str(tmp_path / "rot")])
+    # Quadrado desenhado na foto RGB em (x 60..100, y 40..80): nas bandas, em
+    # (x 66..106, y 36..76); na escala do modelo (metade), (33..53, 18..38).
+    coco = {"images": [{"id": 1, "file_name": crop.arquivo, "width": 200, "height": 200}],
+            "annotations": [{"image_id": 1, "segmentation": _quadrado(60, 40, 40)}]}
+    (tmp_path / "rot" / "rotulos.json").write_text(json.dumps(coco), encoding="utf-8")
+    importar(["--coco", str(tmp_path / "rot" / "rotulos.json"),
+              "--manifesto", str(tmp_path / "rot" / "manifesto.json"),
+              "--pasta", str(tmp_path / "c")])
+    s = AgmlTreeCrowns(tmp_path / "c", split="test")[0]
+    ys, xs = np.nonzero(mask_to_instances(s.mask) == 1)
+    assert (ys.min(), xs.min()) == pytest.approx((18, 33), abs=1)
+    assert s.metadata["fonte"] == "rgb"

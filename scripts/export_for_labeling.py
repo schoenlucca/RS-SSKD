@@ -24,7 +24,11 @@ de avaliar.
 
 Fotos inteiras, espalhadas pelo voo (o combinado para o Cerrado):
     python3 scripts/export_for_labeling.py --voos 2025-01-28 --n 50 --espaco 5 \
-        --uniforme --foto-inteira --permitir-treino --saida rotulagem/2025-01-28
+        --uniforme --foto-inteira --permitir-treino --rgb --saida rotulagem/2025-01-28
+
+--rgb mostra a foto colorida (_D.JPG) em vez da falsa cor. Ela é de outra
+câmera e fica deslocada de alguns pixels: o deslocamento é medido foto a
+foto, gravado no manifesto e desfeito na importação (rsskd/labeling.py).
 """
 
 from __future__ import annotations
@@ -67,6 +71,8 @@ def main(argv=None):
                     help="disparos a intervalos iguais ao longo do voo, em vez de sorteados")
     ap.add_argument("--foto-inteira", action="store_true",
                     help="exporta a foto inteira (ignora --tamanho)")
+    ap.add_argument("--rgb", action="store_true",
+                    help="mostra a foto colorida (_D.JPG); o deslocamento é corrigido na importação")
     ap.add_argument("--permitir-treino", action="store_true",
                     help="libera voos do treino ou da validação (a divisão será refeita)")
     ap.add_argument("--pasta", default="data/cerrado",
@@ -88,7 +94,10 @@ def main(argv=None):
     crops = choose_crops(args.origem, args.voos, args.n, args.tamanho, args.escala,
                          args.espaco, args.semente, uniform=args.uniforme,
                          whole=args.foto_inteira)
-    manifest = export_crops(args.origem, crops, args.saida, notes)
+    manifest = export_crops(args.origem, crops, args.saida, notes, rgb=args.rgb)
+    if args.rgb:
+        d = [max(abs(v) for v in c.desloc) for c in crops]
+        print(f"Deslocamento da foto RGB: de {min(d):.1f} a {max(d):.1f} px")
     side = crops[0].tamanho if crops else args.tamanho
     print(f"{len(crops)} recortes de {side}×{side} em {args.saida}/imagens/")
     print(f"Manifesto: {manifest} (guarde junto com os rótulos)")

@@ -39,8 +39,13 @@ def original_name(file_name: str) -> str:
 
 
 def rasterize(annotations: list[dict], height: int, width: int,
-              scale_xy: tuple[float, float] = (1.0, 1.0)) -> np.ndarray:
-    """Etiquetas (H, W) int32 a partir das anotações de uma imagem."""
+              scale_xy: tuple[float, float] = (1.0, 1.0),
+              offset_yx: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """Etiquetas (H, W) int32 a partir das anotações de uma imagem.
+
+    offset_yx: soma (dy, dx) aos vértices depois da escala; é como os
+    polígonos desenhados na foto RGB vão para as bandas (rsskd/labeling.py).
+    """
     from skimage.draw import polygon
 
     shapes = []
@@ -52,8 +57,8 @@ def rasterize(annotations: list[dict], height: int, width: int,
             continue
         mask = np.zeros((height, width), bool)
         for poly in seg:
-            xs = np.asarray(poly[0::2], float) * scale_xy[0]
-            ys = np.asarray(poly[1::2], float) * scale_xy[1]
+            xs = np.asarray(poly[0::2], float) * scale_xy[0] + offset_yx[1]
+            ys = np.asarray(poly[1::2], float) * scale_xy[1] + offset_yx[0]
             if len(xs) >= 3:
                 rr, cc = polygon(ys, xs, shape=(height, width))
                 mask[rr, cc] = True
@@ -65,12 +70,15 @@ def rasterize(annotations: list[dict], height: int, width: int,
     return labels
 
 
-def load_coco(path: str | Path, size: int) -> dict[str, np.ndarray]:
+def load_coco(path: str | Path, size: int,
+              offsets: dict[str, tuple[float, float]] | None = None) -> dict[str, np.ndarray]:
     """{nome original da imagem: etiquetas (size, size)} de um arquivo COCO.
 
     size: lado do recorte rotulado (512); imagens redimensionadas pela
     ferramenta têm os polígonos reescalados para esse tamanho.
+    offsets: {nome original: (dy, dx)} somado aos vértices (fotos RGB).
     """
+    offsets = offsets or {}
     coco = json.loads(Path(path).read_text(encoding="utf-8"))
     by_image: dict[int, list[dict]] = {}
     for a in coco.get("annotations", []):
@@ -79,8 +87,9 @@ def load_coco(path: str | Path, size: int) -> dict[str, np.ndarray]:
     out = {}
     for im in coco["images"]:
         sx, sy = size / im["width"], size / im["height"]
-        out[original_name(im["file_name"])] = rasterize(by_image.get(im["id"], []), size,
-                                                         size, (sx, sy))
+        name = original_name(im["file_name"])
+        out[name] = rasterize(by_image.get(im["id"], []), size, size, (sx, sy),
+                              tuple(offsets.get(name) or (0.0, 0.0)))
     return out
 
 
