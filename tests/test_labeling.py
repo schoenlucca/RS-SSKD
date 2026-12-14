@@ -69,3 +69,36 @@ def test_script_recusa_voo_do_treino(tmp_path):
     with pytest.raises(SystemExit):
         main(["--voos", "A"] + comum)
     assert len(main(["--voos", "B"] + comum)) == 1
+
+
+def test_escolha_uniforme_cobre_o_voo(tmp_path):
+    _voo(tmp_path, "A", 35)
+    crops = choose_crops(tmp_path, ["A"], n=5, gap=5, uniform=True)
+    nums = [int(c.disparo.split("_")[1]) for c in crops]
+    assert nums == [1, 8, 15, 22, 29]                       # um a cada 7
+    with pytest.raises(ValueError, match="menos de 10"):
+        choose_crops(tmp_path, ["A"], n=5, gap=10, uniform=True)
+
+
+def test_foto_inteira(tmp_path):
+    _voo(tmp_path, "A", 3, lado=600)
+    crops = choose_crops(tmp_path, ["A"], n=1, size=512, whole=True)
+    assert (crops[0].tamanho, crops[0].y0, crops[0].x0) == (600, 0, 0)
+    export_crops(tmp_path, crops, tmp_path / "rot")
+    im = np.asarray(Image.open(tmp_path / "rot" / "imagens" / crops[0].arquivo))
+    assert im.shape == (600, 600, 3)
+
+
+def test_permitir_voo_do_treino_fica_anotado(tmp_path):
+    from export_for_labeling import main
+
+    _voo(tmp_path / "proj", "A", 3)
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "manifesto.json").write_text(json.dumps(
+        {"divisoes": {"train": {"voos": {"A": {}}}, "val": {"voos": {}},
+                      "test": {"voos": {}}}}), encoding="utf-8")
+    comum = ["--voos", "A", "--origem", str(tmp_path / "proj"), "--pasta", str(tmp_path / "c"),
+             "--n", "1", "--saida", str(tmp_path / "rot")]
+    assert len(main(comum + ["--permitir-treino", "--foto-inteira"])) == 1
+    manif = json.loads((tmp_path / "rot" / "manifesto.json").read_text(encoding="utf-8"))
+    assert manif["observacoes"]["voos_no_treino_ou_validacao"] == {"A": "train"}

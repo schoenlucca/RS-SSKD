@@ -83,3 +83,29 @@ def test_importar_como_teste(tmp_path):
         importar(args)
     assert len(importar(args + ["--substituir"])) == 2
 
+
+
+def test_importar_foto_inteira_de_voo_do_treino(tmp_path):
+    from export_for_labeling import main as exportar
+    from import_labels import main as importar
+
+    from rsskd.data import AgmlTreeCrowns, mask_to_instances
+
+    _voo(tmp_path / "proj", "T", 3)
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "manifesto.json").write_text(json.dumps(
+        {"divisoes": {"train": {"voos": {"T": {}}}}}), encoding="utf-8")
+    (crop,) = exportar(["--voos", "T", "--origem", str(tmp_path / "proj"), "--n", "1",
+                        "--foto-inteira", "--permitir-treino", "--pasta", str(tmp_path / "c"),
+                        "--saida", str(tmp_path / "rot")])
+    coco = {"images": [{"id": 1, "file_name": crop.arquivo, "width": 600, "height": 600}],
+            "annotations": [{"image_id": 1, "segmentation": _quadrado(100, 100, 200)}]}
+    (tmp_path / "rot" / "rotulos.json").write_text(json.dumps(coco), encoding="utf-8")
+    args = ["--coco", str(tmp_path / "rot" / "rotulos.json"),
+            "--manifesto", str(tmp_path / "rot" / "manifesto.json"), "--pasta", str(tmp_path / "c")]
+    with pytest.raises(SystemExit, match="permitir-treino"):
+        importar(args)
+    importar(args + ["--permitir-treino"])
+    s = AgmlTreeCrowns(tmp_path / "c", split="test")[0]
+    assert s.bands.shape == (4, 300, 300)                  # 600 -> 300
+    assert (mask_to_instances(s.mask) == 1).sum() == pytest.approx(100 * 100, rel=0.05)

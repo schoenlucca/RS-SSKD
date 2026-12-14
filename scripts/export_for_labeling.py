@@ -16,7 +16,15 @@ protocolo de rotulação está em docs/protocolo_rotulacao.md.
 
 O script recusa voos que estão no treino ou na validação de --pasta (pelo
 manifesto.json de scripts/prepare_cerrado.py): a referência é o teste, e
-rotular imagens do treino deixaria o resultado otimista.
+rotular imagens do treino deixaria o resultado otimista. --permitir-treino
+libera esses voos de propósito (por exemplo, quando a divisão do conjunto
+vai ser refeita depois da rotulação): o script avisa e anota no manifesto
+quais voos estavam no treino, para ninguém esquecer de tirá-los de lá antes
+de avaliar.
+
+Fotos inteiras, espalhadas pelo voo (o combinado para o Cerrado):
+    python3 scripts/export_for_labeling.py --voos 2025-01-28 --n 50 --espaco 5 \
+        --uniforme --foto-inteira --permitir-treino --saida rotulagem/2025-01-28
 """
 
 from __future__ import annotations
@@ -55,6 +63,12 @@ def main(argv=None):
     ap.add_argument("--espaco", type=int, default=10,
                     help="distância mínima entre os números dos disparos escolhidos")
     ap.add_argument("--semente", type=int, default=0)
+    ap.add_argument("--uniforme", action="store_true",
+                    help="disparos a intervalos iguais ao longo do voo, em vez de sorteados")
+    ap.add_argument("--foto-inteira", action="store_true",
+                    help="exporta a foto inteira (ignora --tamanho)")
+    ap.add_argument("--permitir-treino", action="store_true",
+                    help="libera voos do treino ou da validação (a divisão será refeita)")
     ap.add_argument("--pasta", default="data/cerrado",
                     help="conjunto preparado, para recusar voos do treino e da validação")
     ap.add_argument("--saida", default="rotulagem")
@@ -62,13 +76,21 @@ def main(argv=None):
 
     require(args.origem, "a pasta das fotos do Cerrado", "Confira --origem.")
     clash = {v: s for v, s in used_flights(Path(args.pasta)).items() if v in args.voos}
-    if clash:
+    notes = None
+    if clash and not args.permitir_treino:
         raise SystemExit(f"Voos usados no treino ou na validação: {clash}. "
-                         "A referência precisa vir de voos que o modelo nunca viu.")
+                         "A referência precisa vir de voos que o modelo nunca viu "
+                         "(ou use --permitir-treino, se a divisão vai ser refeita).")
+    if clash:
+        print(f"Aviso: {clash} estão no treino ou na validação de {args.pasta}. "
+              "Tire as partes rotuladas de lá antes de avaliar.")
+        notes = {"voos_no_treino_ou_validacao": clash}
     crops = choose_crops(args.origem, args.voos, args.n, args.tamanho, args.escala,
-                         args.espaco, args.semente)
-    manifest = export_crops(args.origem, crops, args.saida)
-    print(f"{len(crops)} recortes de {args.tamanho}×{args.tamanho} em {args.saida}/imagens/")
+                         args.espaco, args.semente, uniform=args.uniforme,
+                         whole=args.foto_inteira)
+    manifest = export_crops(args.origem, crops, args.saida, notes)
+    side = crops[0].tamanho if crops else args.tamanho
+    print(f"{len(crops)} recortes de {side}×{side} em {args.saida}/imagens/")
     print(f"Manifesto: {manifest} (guarde junto com os rótulos)")
     return crops
 

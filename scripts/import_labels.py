@@ -22,7 +22,8 @@ diante, o teste do Cerrado é avaliado como o do AgML: professor, aluno,
 SAM do Felipe, todos contra a mesma referência.
 
 Imagens do manifesto sem rótulo no COCO são avisadas e ficam de fora. Voos
-que estão no treino ou na validação são recusados.
+que estão no treino ou na validação são recusados, a menos que se use
+--permitir-treino (o mesmo de scripts/export_for_labeling.py).
 """
 
 from __future__ import annotations
@@ -67,6 +68,8 @@ def main(argv=None):
                     help="copas menores que isso (em pixels do modelo) são descartadas")
     ap.add_argument("--substituir", action="store_true",
                     help="sobrescreve uma divisão que já existe")
+    ap.add_argument("--permitir-treino", action="store_true",
+                    help="aceita recortes de voos do treino ou da validação")
     args = ap.parse_args(argv)
 
     import pandas as pd
@@ -79,8 +82,11 @@ def main(argv=None):
     if out.exists() and not args.substituir:
         raise SystemExit(f"{out} já existe; use --substituir para trocar.")
     clash = {v for c in crops for v, s in used_flights(pasta).items() if v == c.voo}
+    if clash and not args.permitir_treino:
+        raise SystemExit(f"Recortes de voos do treino ou da validação: {sorted(clash)} "
+                         "(use --permitir-treino, se a divisão vai ser refeita).")
     if clash:
-        raise SystemExit(f"Recortes de voos do treino ou da validação: {sorted(clash)}.")
+        print(f"Aviso: {sorted(clash)} também estão no treino ou na validação de {pasta}.")
 
     size = crops[0].tamanho
     labels = load_coco(require(args.coco, "o arquivo COCO"), size)
