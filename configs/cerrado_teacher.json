@@ -1,5 +1,5 @@
 {
-  "_comentario": "Professor TEBAKA nas fotos do Cerrado (DJI Mavic 3M), preparadas por scripts/prepare_cerrado.py. Ajustado a olho em 6 recortes de treino (scripts/tune_teacher.py), sem referência: na mata fechada, o limiar de Otsu cortava a vegetação ao meio, então o limiar de NDVI é fixo (0,15, deixa de fora estrada, solo e as sombras entre copas), e as copas são separadas pelo brilho do NIR suavizado (split_by=nir, sigma 6), não pela distância ao fundo.",
+  "_comentario": "Professor TEBAKA nas fotos do Cerrado (DJI Mavic 3M), preparadas por scripts/prepare_cerrado.py. Ajustado a olho em 6 recortes de treino (scripts/tune_teacher.py), sem referência: na mata fechada, o limiar de Otsu cortava a vegetação ao meio, então o limiar de NDVI é fixo (0,15, deixa de fora estrada, solo e as sombras entre copas), e as copas são separadas pelo brilho do NIR suavizado (split_by=nir, sigma 6), não pela distância ao fundo. Revisto em 26/12/2026 para o dossel fechado: copas menos partidas (min_distance 30, sigma 9) e contorno alisado (smooth 3); ver professor._ajuste.",
   "conjunto": "projeto_cerrado (LISA/UnB), fotos processed-*_MS_*.TIF",
   "bandas": {
     "_comentario": "Índices das bandas nos recortes de data/cerrado (rsskd/cerrado.py, BAND_ORDER). Não há banda azul: a foto RGB vem de outra câmera e fica desalinhada.",
@@ -16,10 +16,11 @@
     "nlm_h": 10.0,
     "nlm_template": 7,
     "nlm_search": 21,
-    "min_distance": 20,
+    "min_distance": 30,
     "min_area": 300,
     "split_by": "nir",
-    "sigma": 6,
-    "_ajuste": "Escolhido a olho por scripts/tune_teacher.py em recortes de treino, sem referência: split_by=nir, th1=0.15, th2=0.15, min_distance=20, sigma=6"
+    "sigma": 9,
+    "_ajuste": "Escolhido a olho por scripts/tune_teacher.py em 6 recortes de treino de data/cerrado_v2, sem referência (grade min_distance=30,38; sigma=6,9; smooth=0,3,6, linha 4): split_by=nir, th1=0.15, th2=0.15, min_distance=30, sigma=9, smooth=3. A versão anterior (min_distance=20, sigma=6, sem smooth) partia as copas grandes do dossel fechado em vários pedaços e deixava os contornos cheios de furos; min_distance=38 e smooth=6 já juntavam copas vizinhas e engoliam as falhas escuras do dossel.",
+    "smooth": 3
   }
 }
