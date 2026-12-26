@@ -136,3 +136,20 @@ def test_mata_fechada_separa_pelo_brilho_do_nir():
     assert len(centros) == 9 and 0 not in centros
     with pytest.raises(ValueError):
         prof(split_by="altura")(img)
+
+
+def test_alisar_copas_preenche_furos_sem_invadir_vizinha():
+    import numpy as np
+
+    from rsskd.teacher import TebakaTeacher, smooth_crowns
+
+    lab = np.zeros((60, 60), np.int32)
+    lab[10:30, 10:30] = 1
+    lab[10:30, 31:50] = 2
+    lab[15, 15] = lab[20:22, 20:22] = 0          # furos dentro da copa 1
+    out = smooth_crowns(lab, 2)
+    assert (out[10:30, 10:30] == 1).all()        # furos fechados
+    assert ((out > 0) >= (lab > 0)).all()        # só ganha pixels, não perde
+    assert (out[lab == 2] == 2).all()            # a copa 2 não perdeu nada
+    assert smooth_crowns(lab, 0) is lab          # raio 0: nada muda
+    assert TebakaTeacher().smooth == 0           # AgML: igual a antes

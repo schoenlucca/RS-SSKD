@@ -199,6 +199,35 @@ def _remove_small_labels(labels: np.ndarray, min_area: int) -> np.ndarray:
     return out
 
 
+def smooth_crowns(labels: np.ndarray, radius: int, min_area: int = 0) -> np.ndarray:
+    """Contorno de cada copa mais liso: fechamento com um disco de `radius`
+    pixels e buracos internos preenchidos, copa por copa.
+
+    Na mata fechada, a máscara de vegetação segue a textura das folhas, e as
+    copas saem cheias de furos e reentrâncias de 1 a 3 pixels; quem rotula
+    desenha um contorno liso por fora. Os pixels ganhos só podem vir do
+    fundo: uma copa não invade a vizinha. Com radius = 0, nada muda.
+    """
+    if radius <= 0 or labels.max() == 0:
+        return labels
+    disk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
+    out = labels.copy()
+    h, w = labels.shape
+    for i, sl in enumerate(ndi.find_objects(labels), start=1):
+        if sl is None:
+            continue
+        y0, y1 = max(sl[0].start - radius, 0), min(sl[0].stop + radius, h)
+        x0, x1 = max(sl[1].start - radius, 0), min(sl[1].stop + radius, w)
+        m = (labels[y0:y1, x0:x1] == i).astype(np.uint8)
+        # borda extra para o fechamento não colar a copa na borda do recorte
+        m = cv2.copyMakeBorder(m, radius, radius, radius, radius, cv2.BORDER_CONSTANT, 0)
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, disk)[radius:-radius, radius:-radius]
+        m = ndi.binary_fill_holes(m)
+        win = out[y0:y1, x0:x1]
+        win[m & (win == 0)] = i
+    return _remove_small_labels(out, min_area) if min_area else out
+
+
 # --------------------------------------------------------------------------
 # Professor completo
 # --------------------------------------------------------------------------
@@ -228,6 +257,7 @@ class TebakaTeacher:
     min_area: int = 200
     split_by: str = "distance"          # "distance" (AgML) ou "nir" (mata fechada)
     sigma: float = 2.0                  # suavização do NIR, com split_by="nir"
+    smooth: int = 0                     # raio (px) para alisar cada copa; 0 = não alisa
     channels_first: bool | None = None  # None = detectar automaticamente
     extra: dict = field(default_factory=dict)
 
@@ -266,6 +296,7 @@ class TebakaTeacher:
             raise ValueError(f"split_by deve ser 'distance' ou 'nir', não {self.split_by!r}.")
         inst = split_crowns(veg, self.min_distance, self.min_area,
                             nir if self.split_by == "nir" else None, self.sigma)
+        inst = smooth_crowns(inst, self.smooth)
         return {
             "ndvi": ndvi,
             "vegetation": veg,
