@@ -51,7 +51,7 @@ def main(argv=None):
     if not common:
         raise SystemExit("Nenhuma imagem rotulada pelas duas pessoas.")
 
-    m = CrownMetrics()
+    m = CrownMetrics(extra_thr=(0.25, 0.75))   # os mesmos limiares do teste final
     rows = []
     for i, name in enumerate(common):
         a = downscale_labels(a_all[name], factor, args.min_area)
@@ -63,11 +63,16 @@ def main(argv=None):
     s = m.summary()
     na, nb = args.nomes
     lines = [f"Concordância entre {na} e {nb} em {len(common)} imagens rotuladas pelos dois "
-             "(escala do modelo, IoU >= 0,5).", "",
-             "| F1 por copa | IoU médio das copas casadas | Copas " + na + " | Copas " + nb + " |",
-             "|---|---|---|---|",
-             f"| {s['f1']:.3f} | {s['iou_copa']:.3f} | "
-             f"{sum(r[f'copas_{na}'] for r in rows)} | {sum(r[f'copas_{nb}'] for r in rows)} |"]
+             f"(escala do modelo; {na} no lugar da previsão, {nb} no da referência).", "",
+             "| F1 (IoU 0,5) | F1 (IoU 0,25) | F1 (IoU 0,75) | IoU copa | Erro contagem | "
+             "KL área | Copas " + na + " | Copas " + nb + " |",
+             "|---|---|---|---|---|---|---|---|",
+             f"| {s['f1']:.3f} | {s['f1_iou25']:.3f} | {s['f1_iou75']:.3f} | {s['iou_copa']:.2f} | "
+             f"{s['erro_contagem']:.1f} | {s['area_kl']:.2f} | "
+             f"{sum(r[f'copas_{na}'] for r in rows)} | {sum(r[f'copas_{nb}'] for r in rows)} |", "",
+             "F1 e contagem são simétricos; o KL de área não (KL(referência || previsão)).",
+             "É o teto realista das métricas do teste final: um método não deve ser cobrado "
+             "acima da concordância entre duas pessoas."]
     out = Path(args.saida)
     out.mkdir(parents=True, exist_ok=True)
     (out / "concordancia_rotulos.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
