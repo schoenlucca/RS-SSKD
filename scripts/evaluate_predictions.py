@@ -140,7 +140,7 @@ def main(argv=None):
 
     ci_col = args.bootstrap > 0
     head = [h for _, h, _ in COLS] + (["F1 [IC 95%]"] if ci_col else [])
-    lines = [f"Avaliação em {args.split} ({len(ds)} imagens), contra a referência do AgML.", "",
+    lines = [f"Avaliação em {args.split} ({len(ds)} imagens), contra a referência de {args.pasta}.", "",
              "| Previsões | " + " | ".join(head) + " |",
              "|" + "---|" * (len(head) + 1)]
     for r in rows:

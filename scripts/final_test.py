@@ -176,7 +176,7 @@ def main(argv=None):
     head = ["Método", "n"] + [h for _, h, _ in METRICS]
     tta = ", com TTA" if args.tta else ""
     lines = [f"Avaliação final em {args.split} ({len(ds)} imagens, modelo {args.modelo}.pt{tta}), "
-             "contra a referência do AgML. Média ± desvio entre sementes.", "",
+             f"contra a referência de {args.pasta}. Média ± desvio entre sementes.", "",
              "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for n, ss in summaries.items():
         cells = [mean_sd([s[k] for s in ss], spec) for k, _, spec in METRICS]
