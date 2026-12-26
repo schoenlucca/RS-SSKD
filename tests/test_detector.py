@@ -81,3 +81,22 @@ def test_camadas_congeladas(aluno):
     assert all(p.requires_grad for p in body.layer4.parameters())       # treina
     n = count_parameters(aluno)
     assert 50e6 < n["total"] < 70e6 and n["treinaveis"] < n["total"]
+
+
+def test_previsao_na_escala_nativa():
+    """Uma imagem maior que os recortes de treino não é reduzida para 256."""
+    import torch
+
+    from rsskd.detector import build_student, native_scale
+    from rsskd.evaluation import predict_crowns
+
+    model = build_student(pretrained_backbone=False, image_size=256).eval()
+    img = torch.rand(6, 300, 500)
+    with native_scale(model, img.shape):
+        batch, _ = model.transform([img])
+        assert batch.image_sizes == [(300, 500)]                # escala 1
+        assert model.roi_heads.detections_per_img >= 100 * 300 * 500 // 256 ** 2
+    batch, _ = model.transform([img])
+    assert batch.image_sizes != [(300, 500)]                    # fora do contexto, volta
+    assert model.roi_heads.detections_per_img == 100
+    assert predict_crowns(model, img).shape == (300, 500)

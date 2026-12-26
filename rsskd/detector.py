@@ -47,6 +47,9 @@ Três adaptações ao nosso problema, feitas aqui:
 
 from __future__ import annotations
 
+import math
+from contextlib import contextmanager
+
 import torch
 import torch.nn as nn
 from torchvision.models import ResNet101_Weights, resnet101
@@ -130,6 +133,30 @@ def build_student(in_channels: int = 6, pretrained_backbone: bool = True,
         max_size=image_size,
         box_detections_per_img=max_detections,
     )
+
+
+@contextmanager
+def native_scale(model: MaskRCNN, image_shape):
+    """Prevê sem redimensionar a imagem, na escala em que o modelo treinou.
+
+    O Mask R-CNN do torchvision leva toda imagem para o tamanho de min_size e
+    max_size (aqui, os 256 pixels dos recortes de treino). Uma imagem maior,
+    como uma foto inteira do Cerrado (500×500 na escala do modelo), seria
+    reduzida para 256 e as copas apareceriam com metade do tamanho que o
+    modelo aprendeu. Dentro deste contexto, o tamanho vira o da própria
+    imagem (escala 1), e o limite de copas por imagem cresce com a área.
+    Fora dele, tudo volta ao que era.
+    """
+    t, heads = model.transform, model.roi_heads
+    old = (t.min_size, t.max_size, heads.detections_per_img)
+    h, w = int(image_shape[-2]), int(image_shape[-1])
+    t.min_size, t.max_size = (min(h, w),), max(h, w)
+    ratio = (h * w) / float(old[1] * old[1])
+    heads.detections_per_img = max(old[2], int(math.ceil(old[2] * ratio)))
+    try:
+        yield
+    finally:
+        t.min_size, t.max_size, heads.detections_per_img = old
 
 
 def count_parameters(model: nn.Module) -> dict:

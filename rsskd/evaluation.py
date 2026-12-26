@@ -256,7 +256,11 @@ def predict_crowns(model, image: torch.Tensor, device: str | torch.device = "cpu
     é o mínimo de orientações em que a copa precisa aparecer (padrão: 4).
     O modelo deve estar em model.eval().
     """
-    with torch.no_grad():
+    from .detector import native_scale
+
+    # Sem redimensionar: uma foto maior que os recortes de treino (o teste do
+    # Cerrado, 500×500) é vista na mesma escala do treino (rsskd/detector.py).
+    with torch.no_grad(), native_scale(model, image.shape):
         if tta:
             from .tta import predict_tta
 
