@@ -5,8 +5,9 @@ para cada professor com ruído, e escreve:
 
     saidas/ruido/resumo.md    F1 do professor e do aluno contra a referência,
                               e o ganho do aluno com IC 95%, por modo e taxa;
-    saidas/ruido/ruido.pdf    F1 contra a taxa de erro, professor tracejado e
-                              aluno contínuo, um painel por modo (e .png).
+    saidas/ruido/ruido.pdf    a figura do artigo (uma coluna, em inglês): F1
+                              contra a taxa de erro, professor tracejado, aluno
+                              contínuo com cada semente em ponto claro (e .png).
 
 Uso:
     python scripts/summarize_noise.py
@@ -19,10 +20,6 @@ import json
 import statistics
 from pathlib import Path
 
-LABELS = {"aleatorio": "Erro aleatório (apagar, partir, fundir)",
-          "sistematico": "Erro sistemático (partir as maiores)"}
-
-
 def collect(root: Path, student: str = "Aluno"):
     rows = []
     for f in sorted(root.glob("*/teste_final.json")):
@@ -34,7 +31,7 @@ def collect(root: Path, student: str = "Aluno"):
         rows.append({"modo": modo, "taxa": float(taxa), "professor": prof,
                      "aluno": statistics.mean(al),
                      "aluno_dp": statistics.stdev(al) if len(al) > 1 else 0.0,
-                     "n": len(al), "ganho": g["diferenca"], "inf": g["inf"],
+                     "n": len(al), "sementes": al, "ganho": g["diferenca"], "inf": g["inf"],
                      "sup": g["sup"], "p": g["p"]})
     return sorted(rows, key=lambda r: (r["modo"], r["taxa"]))
 
@@ -50,31 +47,58 @@ def table(rows) -> str:
     return "\n".join(lines) + "\n"
 
 
-def figure(rows, out: Path):
+PANELS = {"aleatorio": "Random errors",
+          "sistematico": "Systematic error"}
+
+
+def figure(rows, out: Path, width_in: float = 3.5):
+    """Uma coluna do artigo (3,5 in): professor tracejado, aluno contínuo pela
+    média das sementes, com cada semente como ponto claro. O professor sem erro
+    (taxa 0) é o mesmo nos dois modos e começa as duas curvas."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    modes = [m for m in LABELS if any(r["modo"] == m for r in rows)]
-    fig, axes = plt.subplots(1, len(modes), figsize=(3.4 * len(modes), 2.8), sharey=True,
-                             squeeze=False)
-    for ax, m in zip(axes[0], modes):
+    plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9,
+                         "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 8,
+                         "axes.spines.top": False, "axes.spines.right": False,
+                         "xtick.direction": "out", "ytick.direction": "out",
+                         "pdf.fonttype": 42, "ps.fonttype": 42, "savefig.dpi": 400,
+                         "savefig.bbox": "tight", "axes.titlelocation": "left"})
+    teacher_c, student_c = "#6B6B6B", "#1F5FA8"
+    clean = next((r for r in rows if r["modo"] == "aleatorio" and r["taxa"] == 0), None)
+    modes = [m for m in PANELS if any(r["modo"] == m for r in rows)]
+    fig, axes = plt.subplots(1, len(modes), figsize=(width_in, 2.3), sharey=True,
+                             squeeze=False, gridspec_kw={"wspace": 0.08})
+    for k, (ax, m) in enumerate(zip(axes[0], modes)):
         rs = [r for r in rows if r["modo"] == m]
+        if clean is not None and m != "aleatorio":
+            rs.append(clean)
+        rs.sort(key=lambda r: r["taxa"])
         x = [r["taxa"] for r in rs]
-        ax.plot(x, [r["professor"] for r in rs], "--o", color="0.45", label="Professor", ms=4)
-        ax.errorbar(x, [r["aluno"] for r in rs], yerr=[r["aluno_dp"] for r in rs], fmt="-o",
-                    color="#1f5fa8", label="Aluno", ms=4, capsize=2)
-        ax.set_title(LABELS[m], fontsize=8)
-        ax.set_xlabel("Taxa de erro do professor", fontsize=8)
-        ax.tick_params(labelsize=7)
-        ax.grid(alpha=0.3, lw=0.5)
-        ax.spines[["top", "right"]].set_visible(False)
-    axes[0][0].set_ylabel("F1 contra a referência", fontsize=8)
-    axes[0][0].legend(fontsize=7, frameon=False)
-    fig.tight_layout()
+        ax.plot(x, [r["professor"] for r in rs], "--o", color=teacher_c, ms=3.5, lw=1.2,
+                label="Teacher")
+        for r in rs:
+            ax.scatter([r["taxa"]] * len(r["sementes"]), r["sementes"], s=9,
+                       color=student_c, alpha=0.35, lw=0, zorder=2)
+        ax.plot(x, [r["aluno"] for r in rs], "-s", color=student_c, ms=3.5, lw=1.4,
+                label="Student (mean of 3 seeds)", zorder=3)
+        ax.set_title(PANELS[m])
+        ax.set_xlabel("Teacher error rate")
+        ax.set_xticks([0, 0.2, 0.4, 0.6])
+        ax.set_xlim(-0.04, 0.64)
+        ax.grid(axis="y", alpha=0.3, lw=0.5)
+        if k:
+            ax.tick_params(labelleft=False)
+    axes[0][0].set_ylabel("F1 vs. reference")
+    axes[0][0].set_ylim(0.3, 1.04)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncols=2, frameon=False,
+               bbox_to_anchor=(0.5, -0.2))
     for ext in ("pdf", "png"):
-        fig.savefig(out / f"ruido.{ext}", dpi=200)
+        fig.savefig(out / f"ruido.{ext}")
+    return fig
 
 
 def main(argv=None):

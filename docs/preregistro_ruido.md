@@ -90,4 +90,49 @@ python3 scripts/summarize_noise.py
 
 ## Desvios
 
-(nenhum até agora)
+(nenhum: o experimento rodou como registrado, em 29/12/2026)
+
+## Resultado (29/12/2026)
+
+`scripts/summarize_noise.py`, teste do AgML (60 imagens), F1 com IoU ≥ 0,5,
+três sementes por professor:
+
+| Erro | Taxa | Professor | Aluno (média ± dp) | Ganho do aluno [IC 95%] | p |
+|---|---|---|---|---|---|
+| aleatório | 0 | 1,000 | 0,817 ± 0,009 | −0,183 [−0,205; −0,163] | 0,000 |
+| aleatório | 0,2 | 0,887 | 0,790 ± 0,004 | −0,097 [−0,127; −0,068] | 0,000 |
+| aleatório | 0,4 | 0,756 | 0,760 ± 0,008 | +0,003 [−0,029; 0,033] | 0,826 |
+| aleatório | 0,6 | 0,634 | 0,674 ± 0,014 | +0,041 [0,007; 0,073] | 0,015 |
+| sistemático | 0,2 | 0,910 | 0,706 ± 0,035 | −0,206 [−0,231; −0,182] | 0,000 |
+| sistemático | 0,4 | 0,833 | 0,443 ± 0,067 | −0,398 [−0,421; −0,376] | 0,000 |
+
+- **H1: confirmada só em parte.** O ganho é positivo com taxa 0,6 (IC acima
+  de zero), nulo com 0,4 e negativo com 0,2. O ganho cresce com a taxa, como
+  previsto, mas não é positivo nas três.
+- **H2: confirmada.** Com erro sistemático, o ganho é menor que com erro
+  aleatório na mesma taxa (0,2: −0,206 contra −0,097; 0,4: −0,398 contra
+  +0,003), e os dois IC ficam abaixo de zero.
+
+**Falha do desenho.** H1 não levou em conta o teto do aluno: com o professor
+perfeito, o aluno desta receita (4 épocas) chega a F1 0,817, não a 1. Abaixo
+desse teto, o ganho bruto mistura a capacidade do aluno com a correção do
+erro do professor.
+
+## Análise exploratória (não registrada antes)
+
+Para separar as duas coisas, a perda de cada um em relação ao seu próprio
+ponto sem erro (taxa 0): professor 1,000, aluno 0,817.
+
+| Erro | Taxa | Perda do professor | Perda do aluno |
+|---|---|---|---|
+| aleatório | 0,2 | −0,113 | −0,027 |
+| aleatório | 0,4 | −0,244 | −0,057 |
+| aleatório | 0,6 | −0,366 | −0,143 |
+| sistemático | 0,2 | −0,090 | −0,111 |
+| sistemático | 0,4 | −0,167 | −0,374 |
+
+Com erro aleatório, o aluno perde de um quarto a dois quintos do que o
+professor perde: absorve a maior parte do ruído. Com erro sistemático, perde
+mais que o professor, mais que o dobro com taxa 0,4: generaliza o viés para
+copas que o professor deixava inteiras. Esta leitura foi feita depois de ver
+os resultados e entra no artigo como exploratória.
