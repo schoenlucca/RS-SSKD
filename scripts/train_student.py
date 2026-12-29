@@ -141,6 +141,9 @@ def parse_args(argv=None):
     ap.add_argument("--temperatura", type=float, default=4.0)
     ap.add_argument("--peso-kd-mascara", type=float, default=1.0,
                     help="peso da KL das máscaras dentro da auto-destilação")
+    ap.add_argument("--iniciar-de", default=None,
+                    help="melhor.pt de outro treino: começa desses pesos (ajuste fino), "
+                         "sem professor nem destilação")
     ap.add_argument("--iniciar-do-professor", action="store_true",
                     help="aluno começa com os pesos do professor (padrão: ImageNet)")
     ap.add_argument("--mu-max", type=float, default=0.0,
@@ -219,6 +222,14 @@ def main(argv=None):
 
     model = build_student(spec.in_channels, not args.sem_pretreino,
                           image_size=image_size).to(device)
+
+    # Ajuste fino: pesos iniciais de outro treino (experimento de rótulos).
+    if args.iniciar_de:
+        _, i_cfg, i_ckpt = load_checkpoint(args.iniciar_de, "cpu")
+        if InputSpec.load(i_cfg["entrada"]).in_channels != spec.in_channels:
+            raise ValueError("O modelo inicial foi treinado com outra entrada.")
+        model.load_state_dict(i_ckpt["modelo"])
+        print(f"Pesos iniciais: {args.iniciar_de} (época {i_ckpt['epoca']})")
 
     # Etapa 2: professor congelado e área de referência da regra.
     stage2, extra = None, {}
