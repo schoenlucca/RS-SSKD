@@ -166,3 +166,47 @@ def summarize_instances(labels_list) -> dict:
 def summarize_store(store: PseudoLabelStore, split: str) -> dict:
     """Resumo das copas do professor gravadas numa divisão."""
     return summarize_instances(store.load(split, i) for i in store.indices(split))
+
+
+class VersionedStore:
+    """Várias versões das copas do professor, uma sorteada a cada leitura.
+
+    É o "professor estocástico" (docs/preregistro_estocastico.md): cada
+    versão foi gerada com parâmetros do TEBAKA sorteados por imagem
+    (scripts/generate_pseudolabels.py --versoes), e cada vez que o treino lê
+    uma imagem, recebe uma versão ao acaso. Um professor fixo erra sempre do
+    mesmo jeito, e o aluno herda esse viés; com o sorteio, o erro muda de
+    leitura para leitura, que é o tipo de erro que o aluno filtra.
+
+    O sorteio usa o gerador do torch: dentro do DataLoader, cada processo e
+    cada época recebem sementes diferentes, e o treino continua reprodutível
+    pela semente do train_student.py.
+
+    Uso:
+        store = VersionedStore(["data/pseudo/agml_est/v0", ".../v1"])
+        copas = store.load("train", 0)       # uma versão ao acaso
+    """
+
+    def __init__(self, roots):
+        self.stores = [PseudoLabelStore(r) for r in roots]
+        if not self.stores:
+            raise ValueError("VersionedStore precisa de pelo menos uma versão.")
+        self.root = self.stores[0].root
+
+    def indices(self, split: str) -> list[int]:
+        common = set(self.stores[0].indices(split))
+        for s in self.stores[1:]:
+            common &= set(s.indices(split))
+        return sorted(common)
+
+    def exists(self, split: str, index: int) -> bool:
+        return all(s.exists(split, index) for s in self.stores)
+
+    def load(self, split: str, index: int) -> np.ndarray:
+        import torch
+
+        k = int(torch.randint(len(self.stores), (1,)))
+        return self.stores[k].load(split, index)
+
+    def params(self) -> dict:
+        return {"versoes": [s.params() for s in self.stores]}

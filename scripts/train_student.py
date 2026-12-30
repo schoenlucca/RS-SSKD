@@ -141,6 +141,9 @@ def parse_args(argv=None):
     ap.add_argument("--temperatura", type=float, default=4.0)
     ap.add_argument("--peso-kd-mascara", type=float, default=1.0,
                     help="peso da KL das máscaras dentro da auto-destilação")
+    ap.add_argument("--copas-versoes", nargs="+", default=None, metavar="PASTA",
+                    help="professor estocástico: pastas de versões das copas (v0 v1 ...); "
+                         "o treino sorteia uma a cada leitura, a validação usa --copas")
     ap.add_argument("--iniciar-de", default=None,
                     help="melhor.pt de outro treino: começa desses pesos (ajuste fino), "
                          "sem professor nem destilação")
@@ -209,7 +212,8 @@ def main(argv=None):
 
     # Dados: treino com as copas do TEBAKA como alvo e aumento de dados.
     spec = InputSpec.load(args.entrada)
-    train_ds = CrownDataset("train", args.copas, spec, dataset_dir=args.pasta,
+    train_ds = CrownDataset("train", args.copas_versoes or args.copas, spec,
+                            dataset_dir=args.pasta,
                             transform=None if args.sem_aumento else RandomDihedral())
     loader = make_loader(train_ds, batch_size=args.lote, shuffle=True)
     # Validação: sem aumento de dados, para coincidir com a referência.

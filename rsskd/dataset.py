@@ -35,7 +35,7 @@ from torch.utils.data import Dataset
 
 from .data import DEFAULT_DIR, AgmlTreeCrowns, mask_to_instances
 from .inputs import InputSpec
-from .pseudolabels import PseudoLabelStore
+from .pseudolabels import PseudoLabelStore, VersionedStore
 from .teacher import instances_to_targets
 
 # Uma transformação recebe (bandas (C, H, W), copas (H, W)) e devolve o par
@@ -63,7 +63,13 @@ class CrownDataset(Dataset):
         self.spec = spec
         self.transform = transform
         self.images = AgmlTreeCrowns(dataset_dir, split=split)
-        self.store = PseudoLabelStore(pseudo_dir)
+        # Uma pasta: o professor fixo. Uma lista: versões do professor
+        # estocástico, uma sorteada a cada leitura (rsskd/pseudolabels.py).
+        if isinstance(pseudo_dir, (list, tuple)):
+            self.store = VersionedStore(pseudo_dir) if len(pseudo_dir) > 1 \
+                else PseudoLabelStore(pseudo_dir[0])
+        else:
+            self.store = PseudoLabelStore(pseudo_dir)
 
         # Confere logo no início que toda imagem tem copas do professor, em
         # vez de descobrir no meio de um treino de horas.
