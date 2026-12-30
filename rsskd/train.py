@@ -85,6 +85,7 @@ class Stage2:
     rule_k: float = 5.0
     rule_C: float = 1.0
     rule_lam: float = 1.0
+    rule_side: str = "grandes"
 
 
 def mu_schedule(step: int, total_steps: int, mu_max: float,
@@ -292,7 +293,8 @@ def _step_losses(model, images, targets, consistency, consistency_weight,
         # Calculada mesmo com mu = 0 (no começo do treino), para o histórico
         # mostrar a regra desde o início; com mu = 0 ela não pesa.
         rule, parts = rules_loss_from_capture(roi, stage2.rule_area, stage2.rule_k,
-                                              stage2.rule_C, stage2.rule_lam)
+                                              stage2.rule_C, stage2.rule_lam,
+                                              stage2.rule_side)
         total = total + stage2.mu * rule.float()
         out["loss_regra1"] = parts["regra1"]
         out["regra1_satisfeita"] = parts["regra1_satisfeita"]

@@ -160,6 +160,9 @@ def parse_args(argv=None):
     ap.add_argument("--regra-k", type=float, default=5.0)
     ap.add_argument("--regra-C", type=float, default=1.0)
     ap.add_argument("--regra-lambda", type=float, default=1.0)
+    ap.add_argument("--regra-lado", default="grandes", choices=["grandes", "pequenas"],
+                    help="grandes: a regra de Harmon (pune copas grandes demais); pequenas: "
+                         "o espelho, que pune fragmentos (dossel fechado)")
     ap.add_argument("--amp", action="store_true",
                     help="precisão mista (float16) na GPU: mais rápido, menos memória")
     ap.add_argument("--max-passos-por-epoca", type=int, default=None,
@@ -259,7 +262,8 @@ def main(argv=None):
         stage2 = Stage2(teacher=teacher, kd_weight=args.peso_kd,
                         temperature=args.temperatura, mask_weight=args.peso_kd_mascara,
                         rule_area=area if args.mu_max > 0 else None, rule_k=args.regra_k,
-                        rule_C=args.regra_C, rule_lam=args.regra_lambda)
+                        rule_C=args.regra_C, rule_lam=args.regra_lambda,
+                        rule_side=args.regra_lado)
     opt = make_optimizer(model, lr=args.lr)
 
     # Retomar um treino interrompido.

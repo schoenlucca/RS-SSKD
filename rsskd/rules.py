@@ -52,9 +52,24 @@ import torch.nn.functional as F
 from scipy import ndimage as ndi
 
 
-def bbox_size(area: torch.Tensor, mu_area: float, k: float = 5.0) -> torch.Tensor:
-    """bboxSize(A) de Harmon (eq. 33), com k relativo a mu_area."""
-    return torch.sigmoid(k * (mu_area - area) / mu_area)
+SIDES = ("grandes", "pequenas")
+
+
+def bbox_size(area: torch.Tensor, mu_area: float, k: float = 5.0,
+              side: str = "grandes") -> torch.Tensor:
+    """bboxSize(A) de Harmon (eq. 33), com k relativo a mu_area.
+
+    side="grandes" é a regra de Harmon: r(+) ~ 1 para caixas menores que
+    mu_area e ~ 0 para as bem maiores (pune copas grandes demais, as fundidas).
+    side="pequenas" é o espelho, nossa adaptação ao dossel fechado: r(+) ~ 1
+    para caixas maiores que mu_area e ~ 0 para as bem menores (pune os
+    fragmentos de copa, o erro do TEBAKA no Cerrado).
+    """
+    if side == "grandes":
+        return torch.sigmoid(k * (mu_area - area) / mu_area)
+    if side == "pequenas":
+        return torch.sigmoid(k * (area - mu_area) / mu_area)
+    raise ValueError(f"Lado da regra {side!r}; use um de {SIDES}")
 
 
 def box_areas(boxes) -> torch.Tensor:
@@ -66,30 +81,33 @@ def box_areas(boxes) -> torch.Tensor:
 
 @torch.no_grad()
 def rule_teacher(class_logits: torch.Tensor, areas: torch.Tensor, mu_area: float,
-                 k: float = 5.0, C: float = 1.0, lam: float = 1.0) -> torch.Tensor:
+                 k: float = 5.0, C: float = 1.0, lam: float = 1.0,
+                 side: str = "grandes") -> torch.Tensor:
     """O professor q* da equação 14 para a regra 1, sem gradiente.
 
     class_logits: (n, 2) notas do aluno (classe 0 = fundo, 1 = copa).
     areas:        (n,) áreas das caixas dessas regiões.
     Devolve q* (n, 2), cada linha somando 1.
     """
-    s = bbox_size(areas, mu_area, k)                       # r(+); r(-) = 1 - s
+    s = bbox_size(areas, mu_area, k, side)                 # r(+); r(-) = 1 - s
     log_p = F.log_softmax(class_logits, dim=1)
     penalty = C * lam * torch.stack([s, 1 - s], dim=1)     # 1 - r(y): fundo, copa
     return F.softmax(log_p - penalty, dim=1)
 
 
 def rule_loss(class_logits: torch.Tensor, areas: torch.Tensor, mu_area: float,
-              k: float = 5.0, C: float = 1.0, lam: float = 1.0) -> torch.Tensor:
+              k: float = 5.0, C: float = 1.0, lam: float = 1.0,
+              side: str = "grandes") -> torch.Tensor:
     """L_D da equação 16: KL(q* || p), puxando o aluno para o professor das regras."""
     if class_logits.numel() == 0:
         return class_logits.sum() * 0.0
-    q = rule_teacher(class_logits, areas, mu_area, k, C, lam)
+    q = rule_teacher(class_logits, areas, mu_area, k, C, lam, side)
     return F.kl_div(F.log_softmax(class_logits, dim=1), q, reduction="batchmean")
 
 
 def rules_loss_from_capture(cap: dict, mu_area: float, k: float = 5.0,
-                            C: float = 1.0, lam: float = 1.0) -> tuple[torch.Tensor, dict]:
+                            C: float = 1.0, lam: float = 1.0,
+                            side: str = "grandes") -> tuple[torch.Tensor, dict]:
     """A regra 1 nas regiões que o aluno usou neste passo (distill.capture_roi).
 
     Devolve (perda, {"regra1": valor, "regra1_satisfeita": média de r(+)
@@ -97,10 +115,11 @@ def rules_loss_from_capture(cap: dict, mu_area: float, k: float = 5.0,
     """
     logits = cap["class_logits"]
     areas = box_areas(cap["proposals"]).to(logits.device)
-    loss = rule_loss(logits, areas, mu_area, k, C, lam)
+    loss = rule_loss(logits, areas, mu_area, k, C, lam, side)
     with torch.no_grad():
         crown = logits.argmax(1) == 1
-        sat = bbox_size(areas[crown], mu_area, k).mean() if crown.any() else torch.tensor(1.0)
+        sat = (bbox_size(areas[crown], mu_area, k, side).mean() if crown.any()
+               else torch.tensor(1.0))
     return loss, {"regra1": float(loss.detach()), "regra1_satisfeita": float(sat)}
 
 

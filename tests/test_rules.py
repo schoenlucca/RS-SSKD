@@ -9,6 +9,8 @@ from rsskd.rules import (  # noqa: E402
     bbox_size, box_areas, reference_area, rule_loss, rule_teacher, rules_loss_from_capture,
 )
 
+from test_train import dados_falsos  # noqa: E402,F401  (fixture do treino falso)
+
 MU = 1000.0
 
 
@@ -86,3 +88,39 @@ def test_area_de_referencia_por_percentil():
     for ruim in ("p0", "p100", "pxx", "moda"):
         with pytest.raises(ValueError):
             check_area_stat(ruim)
+
+
+def test_regra_espelhada_pune_fragmentos():
+    """lado "pequenas": caixas bem menores que a referência perdem a chance de copa."""
+    import torch
+
+    from rsskd.rules import bbox_size, rule_teacher
+
+    areas = torch.tensor([10.0, 100.0, 1000.0])
+    big = bbox_size(areas, 100.0, 5.0, "grandes")
+    small = bbox_size(areas, 100.0, 5.0, "pequenas")
+    assert big[0] > 0.9 and big[2] < 0.1                  # Harmon: pune a grande
+    assert small[0] < 0.1 and small[2] > 0.9              # espelho: pune a pequena
+    assert torch.allclose(big + small, torch.ones(3))
+    logits = torch.zeros(3, 2)                            # aluno indeciso
+    q = rule_teacher(logits, areas, 100.0, side="pequenas")
+    assert q[0, 1] < 0.5 < q[2, 1]                        # o fragmento vira fundo
+    import pytest
+
+    with pytest.raises(ValueError):
+        bbox_size(areas, 100.0, 5.0, "meio")
+
+
+def test_treino_com_regra_espelhada(dados_falsos, tmp_path):
+    import json
+
+    from train_student import main as treinar
+
+    dados, pseudo, entrada = dados_falsos
+    run = treinar(["--nome", "rp", "--pasta", str(dados), "--copas", str(pseudo),
+                   "--entrada", str(entrada), "--lote", "1", "--sem-pretreino",
+                   "--dispositivo", "cpu", "--saida", str(tmp_path / "runs"), "--epocas", "1",
+                   "--max-passos-por-epoca", "2", "--aquecimento", "1", "--paciencia", "0",
+                   "--peso-consistencia", "0", "--mu-max", "0.3", "--regra-lado", "pequenas"])
+    cfg = json.loads((run / "config.json").read_text(encoding="utf-8"))
+    assert cfg["regra_lado"] == "pequenas" and cfg["area_regra_usada"] > 0
