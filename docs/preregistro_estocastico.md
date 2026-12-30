@@ -87,4 +87,28 @@ python3 scripts/final_test.py "Aluno fixo=runs/est_fixo_s*" "Aluno estocástico=
 
 ## Desvios
 
-(nenhum até agora)
+(nenhum: o experimento rodou como registrado, em 30/12/2026)
+
+## Resultado (30/12/2026)
+
+`saidas/estocastico/teste_final.md`, teste do AgML (60 imagens), 3 sementes por
+grupo, sem TTA:
+
+| Método | P | R | F1 | F1 (IoU 0,25) | F1 (IoU 0,75) | Erro contagem | KL área |
+|---|---|---|---|---|---|---|---|
+| TEBAKA (fixo) | 0,53 | 0,50 | 0,516 | 0,724 | 0,082 | 3,6 | 0,44 |
+| Aluno fixo | 0,44 | 0,55 | 0,485 ± 0,004 | 0,663 | 0,097 | 5,3 | 0,10 |
+| Aluno estocástico | 0,41 | 0,53 | 0,460 ± 0,008 | 0,638 | 0,088 | 6,3 | 0,14 |
+
+Aluno estocástico − aluno fixo: −0,025 [−0,036; −0,014], p < 0,001.
+
+- **H5: rejeitada, no sentido oposto.** O aluno estocástico é pior que o fixo.
+- **H6: rejeitada.** Erro de contagem (6,3 contra 5,3) e KL (0,14 contra 0,10)
+  pioram.
+
+**Leitura.** O professor fixo está no ponto calibrado na validação; sortear
+parâmetros em volta dele dá, em média, professores piores, e o aluno aprende
+essa média. A precisão cai (0,44 → 0,41): as versões com distância mínima
+pequena partem copas, e o aluno passa a prever copas a mais. Com o professor
+já calibrado, o erro que sobra no AgML não muda de sinal dentro da faixa
+sorteada, e o sorteio só soma ruído. O resultado é relatado como está.
