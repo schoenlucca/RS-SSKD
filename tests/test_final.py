@@ -33,6 +33,15 @@ def test_avaliacao_final_com_sementes(dados_falsos, tmp_path):
     assert (tmp_path / "prev" / "m_s0" / "info.json").stat().st_mtime == antes
     with pytest.raises(FileNotFoundError, match="Nenhum treino"):
         final(["Outro=" + str(tmp_path / "runs" / "zzz*")] + args[1:])
+    # Diferença entre dois métodos (o professor estocástico contra o fixo, no artigo).
+    final(args + ["--comparar", "Aluno", "TEBAKA"])
+    import json
+    js = json.loads((tmp_path / "saidas" / "final_val.json").read_text(encoding="utf-8"))
+    assert "Aluno − TEBAKA" in js["comparacoes"]
+    assert js["comparacoes"]["Aluno − TEBAKA"]["diferenca"] == pytest.approx(
+        js["diferenca_f1_tebaka"]["Aluno"]["diferenca"])
+    with pytest.raises(SystemExit):
+        final(args + ["--comparar", "Aluno", "Nenhum"])
 
 
 def test_sementes_somadas_por_imagem():

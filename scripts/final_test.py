@@ -138,6 +138,9 @@ def main(argv=None):
     ap.add_argument("--copas", default="data/pseudo/agml", help="copas do TEBAKA")
     ap.add_argument("--previsoes", default="previsoes")
     ap.add_argument("--saida", default="saidas")
+    ap.add_argument("--comparar", nargs=2, action="append", default=[], metavar=("A", "B"),
+                    help="diferença de F1 A − B entre dois métodos, com o mesmo bootstrap; "
+                         "repetível (ex.: --comparar \"Aluno estocástico\" \"Aluno fixo\")")
     ap.add_argument("--bootstrap", type=int, default=10000)
     ap.add_argument("--limiar-score", type=float, default=0.5)
     ap.add_argument("--dispositivo", default="auto")
@@ -194,6 +197,18 @@ def main(argv=None):
             d = paired_bootstrap(pooled[n], pooled["TEBAKA"], "f1", args.bootstrap)
             comparisons[n] = d
             lines.append(f"| {n} | {format_ci(d)} | {d['p']:.3f} |")
+    pairs = {}
+    if args.bootstrap > 0 and args.comparar:
+        lines += ["", "Diferença de F1 entre métodos, bootstrap pareado nas imagens "
+                      f"(sementes juntas, {args.bootstrap} sorteios):", "",
+                  "| A − B | Diferença de F1 [IC 95%] | p |", "|---|---|---|"]
+        for a, b in args.comparar:
+            for n in (a, b):
+                if n not in pooled:
+                    raise SystemExit(f"--comparar: não há método {n!r}; há {sorted(pooled)}")
+            d = paired_bootstrap(pooled[a], pooled[b], "f1", args.bootstrap)
+            pairs[f"{a} − {b}"] = d
+            lines.append(f"| {a} − {b} | {format_ci(d)} | {d['p']:.3f} |")
     common = common_area_error({n: ms[0] for n, ms in methods.items()})
     lines += ["", f"Erro relativo de área nas {common['n_copas']} copas da referência que "
                   "todos os métodos acertaram (1ª semente de cada):", "",
@@ -208,7 +223,8 @@ def main(argv=None):
     (out / f"{tag}.md").write_text(md, encoding="utf-8")
     (out / f"{tag}.json").write_text(json.dumps(
         {"split": args.split, "modelo": args.modelo, "tta": args.tta, "fontes": sources,
-         "resumos": summaries, "diferenca_f1_tebaka": comparisons, "area_comum": common},
+         "resumos": summaries, "diferenca_f1_tebaka": comparisons, "comparacoes": pairs,
+         "area_comum": common},
         indent=2, ensure_ascii=False), encoding="utf-8")
     if args.split == "test":
         log = out / "registro_teste.csv"
