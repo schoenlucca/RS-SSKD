@@ -71,6 +71,33 @@ python3 scripts/final_test.py "Referência=runs/cerrado_v3_l0_s0" "Foto inteira=
     --saida saidas/calibracao --motivo "calibracao no conjunto do Lucca (calibracao_cerrado.md)"
 ```
 
-## Resultado
+## Resultado (31/12/2026)
 
-(a preencher)
+`saidas/calibracao/teste_final.md`, conjunto de calibração (50 fotos do Lucca),
+uma semente, sem TTA:
+
+| Método | P | R | F1 | F1 (IoU 0,25) | Erro contagem | KL área | Erro de área (copas comuns) |
+|---|---|---|---|---|---|---|---|
+| TEBAKA | 0,09 | 0,14 | 0,108 | 0,448 | 14,0 | 0,12 | 0,279 |
+| Referência (`cerrado_v3_l0_s0`) | 0,08 | 0,16 | 0,106 | 0,382 | 27,1 | 0,24 | 0,264 |
+| Foto inteira | 0,10 | 0,15 | **0,121** | 0,445 | 15,8 | 0,13 | 0,241 |
+| Regra espelhada | 0,08 | 0,16 | 0,105 | 0,371 | 30,0 | 0,27 | 0,263 |
+| Consistência | 0,08 | 0,16 | 0,109 | 0,387 | 26,9 | 0,28 | 0,242 |
+
+Diferença de F1 para o TEBAKA: foto inteira +0,012 [0,002; 0,023] (p = 0,022);
+referência −0,002; regra espelhada −0,004; consistência +0,001 (os três com IC
+cruzando zero).
+
+**Escolha, pela regra fixada:** a foto inteira supera a referência em 0,015
+(≥ 0,01) e é a única que supera o TEBAKA com IC acima de zero. Entra no teste
+final. A regra espelhada e a consistência não ajudaram o F1.
+
+**Leitura:** com a foto inteira, o erro de contagem do aluno cai de 27 para
+16 copas por foto e o KL de áreas de 0,24 para 0,13: o aluno deixa de
+fragmentar mais que o professor. Isso confirma que parte da fragmentação vinha
+das copas cortadas na borda dos recortes de 256 px. Ressalva: uma semente, num
+conjunto já olhado várias vezes; o efeito tem de se manter nas sementes 1 e 2
+e, depois, no teste do Felipe.
+
+**Próximo passo (regra 3):** sementes 1 e 2 da foto inteira e a Etapa 2
+(autodestilação) com a foto inteira, sementes 0 a 2, professor `cal_inteiro_s0`.
