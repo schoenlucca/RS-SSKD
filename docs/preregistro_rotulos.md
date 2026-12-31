@@ -68,4 +68,19 @@ python3 scripts/make_labeled_subsets.py --k 5 10 25 35 --repeticoes 3 --teste <p
 
 ## Desvios
 
-(nenhum até agora)
+**31/12/2026, antes de qualquer avaliação no teste final.** A calibração do
+Cerrado (`docs/calibracao_cerrado.md`) mostrou que treinar com a foto inteira
+(500 px na escala do modelo) é melhor que com recortes de 256 px, e o aluno
+final passou a ser a Etapa 2 com foto inteira (`runs/cal_inteiro_kd_s*`).
+Para a comparação não ficar injusta a favor do aluno, as duas condições deste
+experimento passam a usar a foto inteira também:
+
+- Conjuntos: `make_labeled_subsets.py --recorte 500 --saida data/rotulos_k500`
+  (as mesmas fotos, a mesma semente, uma imagem por foto em vez de 4 recortes).
+- Lote 1 (memória), e as épocas recalculadas para os mesmos ~1.000 passos:
+  k = 5: 200 épocas; k = 10: 100; k = 25: 40; k = 35: 29.
+- Aluno + ajuste: `--iniciar-de runs/cal_inteiro_kd_s<r>/melhor.pt`, a semente
+  r do aluno final para a repetição r.
+- Os treinos supervisionados com recortes de 256 (`runs/sup_k*`) ficam
+  guardados e são relatados como estão, sem entrar na comparação principal.
+- Comandos: `scripts/run_rotulos500.sh`.
