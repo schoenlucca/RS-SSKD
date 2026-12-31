@@ -101,3 +101,30 @@ e, depois, no teste do Felipe.
 
 **Próximo passo (regra 3):** sementes 1 e 2 da foto inteira e a Etapa 2
 (autodestilação) com a foto inteira, sementes 0 a 2, professor `cal_inteiro_s0`.
+
+## Resultado com 3 sementes (31/12/2026)
+
+`saidas/calibracao_3s/teste_final.md`, conjunto de calibração, sem TTA. Os
+treinos da Etapa 2 com foto inteira precisaram de
+`PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:128` (sem isso, faltava memória na
+validação, com professor e aluno na mesma GPU); o treino não muda.
+
+| Método | P | R | F1 | F1 (IoU 0,25) | Erro contagem | KL área | Erro de área (copas comuns) |
+|---|---|---|---|---|---|---|---|
+| TEBAKA | 0,09 | 0,14 | 0,108 | 0,448 | 14,0 | 0,12 | 0,282 |
+| Referência (recortes de 256) | 0,08 | 0,16 | 0,106 ± 0,003 | 0,383 | 27,3 | 0,26 | 0,266 |
+| Etapa 1, foto inteira | 0,10 | 0,16 | 0,125 ± 0,004 | 0,443 | 15,5 | 0,12 | 0,244 |
+| Etapa 2, foto inteira | 0,11 | 0,16 | **0,128 ± 0,002** | 0,453 | 14,5 | 0,11 | 0,248 |
+
+Diferenças de F1 (bootstrap pareado, sementes juntas):
+
+- Etapa 1, foto inteira − TEBAKA: +0,016 [0,006; 0,027], p = 0,002
+- Etapa 2, foto inteira − TEBAKA: +0,020 [0,009; 0,030], p < 0,001
+- Etapa 1, foto inteira − referência: +0,018 [0,012; 0,025], p < 0,001
+- Referência − TEBAKA: −0,002 [−0,011; 0,007]
+
+**Conclusão da calibração:** o efeito da foto inteira se mantém nas três
+sementes. O aluno final é a **Etapa 2 com foto inteira**
+(`runs/cal_inteiro_kd_s0..2`), congelado a partir de agora para o teste do
+Felipe e para o "aluno + ajuste" (`docs/preregistro_rotulos.md`).
+
