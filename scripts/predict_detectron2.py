@@ -15,7 +15,9 @@ Uso, no servidor (com o Detectron2 instalado):
 
 --reamostrar muda o tamanho das fotos antes de prever, para a resolução no
 chão ficar perto da que o modelo viu no treino (o Detectree2 foi treinado
-perto de 10 cm por pixel); as copas voltam ao tamanho original da foto.
+perto de 10 cm por pixel); as copas voltam ao tamanho original da foto. O
+redimensionamento interno do Detectron2 (INPUT.MIN_SIZE_TEST) fica desligado,
+senão ele desfaria o --reamostrar.
 Escolha o fator pelo tamanho do pixel no chão das fotos, nunca olhando o
 resultado no teste.
 """
@@ -62,6 +64,11 @@ def build_predictor(args):
     cfg.MODEL.ROI_HEADS.SCORE_THRESH_TEST = args.limiar_score
     cfg.TEST.DETECTIONS_PER_IMAGE = args.max_copas
     cfg.MODEL.DEVICE = args.dispositivo
+    # O DefaultPredictor redimensiona toda imagem para o lado menor = MIN_SIZE_TEST
+    # (800 px por padrão), o que desfaria o --reamostrar: com 0, a imagem entra no
+    # tamanho em que chega, e a resolução no chão é a que --reamostrar escolheu.
+    cfg.INPUT.MIN_SIZE_TEST = 0
+    cfg.INPUT.MAX_SIZE_TEST = 100000
     return DefaultPredictor(cfg)
 
 
