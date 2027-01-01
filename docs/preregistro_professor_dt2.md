@@ -84,3 +84,43 @@ python3 scripts/final_test.py "Aluno TEBAKA=runs/cal_inteiro_kd_s*" \
     --pasta data/cerrado_v2 --copas data/pseudo/cerrado_v3 --previsoes previsoes_calibracao \
     --saida saidas/calib_professor_dt2 --motivo "professor Detectree2 (preregistro_professor_dt2.md)"
 ```
+
+## Resultado na calibração (01/01/2027)
+
+`saidas/calib_professor_dt2/teste_final.md`, 50 fotos do Lucca, sem TTA, 3
+sementes (os 6 treinos levaram cerca de 9 min cada). As copas do Detectree2
+nos voos de treino: 30,1 copas por foto no treino e 25,9 na validação (28,2
+na calibração).
+
+| Método | P | R | F1 | F1 (IoU 0,25) | F1 (IoU 0,75) | Erro contagem | KL área | Erro de área (55 copas comuns) |
+|---|---|---|---|---|---|---|---|---|
+| TEBAKA | 0,09 | 0,14 | 0,108 | 0,448 | 0,009 | 14,0 | 0,12 | 0,295 |
+| Detectree2 (professor) | 0,31 | 0,32 | 0,316 | 0,556 | 0,060 | 6,6 | 0,11 | 0,207 |
+| Aluno TEBAKA (Etapa 2) | 0,11 | 0,16 | 0,128 ± 0,002 | 0,453 | 0,009 | 14,5 | 0,11 | 0,257 |
+| Aluno Dt2, Etapa 1 | 0,30 | 0,30 | 0,299 ± 0,005 | 0,570 | 0,031 | 5,8 | 0,10 | 0,199 |
+| Aluno Dt2, Etapa 2 | 0,30 | 0,30 | 0,301 ± 0,004 | 0,567 | 0,033 | 5,6 | 0,10 | 0,193 |
+
+Diferenças de F1 (bootstrap pareado por imagem, sementes juntas):
+
+- Aluno Dt2 E2 − Detectree2: −0,015 [−0,037; 0,008], p = 0,20 (**H1 não confirmada**)
+- Aluno Dt2 E2 − Aluno TEBAKA: +0,173 [0,147; 0,199], p < 0,001 (**H2 confirmada**)
+- Aluno Dt2 E2 − Aluno Dt2 E1: +0,003 [−0,006; 0,010], p = 0,51 (H3 não confirmada)
+
+**Leitura, pela regra fixada:** o aluno multiespectral, sem rótulos, fica
+estatisticamente igual ao professor RGB em F1 (diferença dentro de ±0,04).
+Conta melhor as copas (erro 5,6 contra 6,6), erra menos a área das copas
+comuns (0,193 contra 0,207) e tem F1 um pouco maior com IoU 0,25 (0,567
+contra 0,556). Perde com IoU 0,75 (0,033 contra 0,060): os contornos do aluno
+são mais grosseiros, o que é esperado, porque ele prevê na escala 0,5 (500
+px) e o Detectree2 na foto de 1000 px. A autodestilação (Etapa 2) não
+acrescenta nada com esse professor, como já tinha sido quase nula com o TEBAKA.
+
+O aluno Dt2 E2 (`runs/dt2_e2_s0..2`) entra no teste do Felipe, como fixado.
+Tudo o que for testado daqui para a frente na calibração é exploratório, num
+conjunto já usado várias vezes.
+
+Nota técnica: o `export_predictions.py` exigia as copas do professor na
+divisão avaliada, embora não as use para prever. Para esta avaliação, as
+copas de teste do TEBAKA foram ligadas em `data/pseudo/cerrado_dt2_500/test`
+só para passar essa checagem. Depois disso, o script foi corrigido para ler só
+as bandas.
