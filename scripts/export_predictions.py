@@ -23,10 +23,11 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rsskd.dataset import CrownDataset  # noqa: E402
+from rsskd.data import AgmlTreeCrowns  # noqa: E402
 from rsskd.evaluation import predict_crowns  # noqa: E402
 from rsskd.inputs import InputSpec  # noqa: E402
 from rsskd.predictions import PredictionStore, split_manifest  # noqa: E402
@@ -59,12 +60,14 @@ def main(argv=None):
     manifests = {}
     with torch.no_grad():
         for split in args.divisoes:
-            ds = CrownDataset(split, cfg["copas"], spec, dataset_dir=cfg["pasta"])
+            # Só as bandas: prever não precisa das copas do professor, e a
+            # divisão avaliada (ex.: a calibração) pode não tê-las.
+            ds = AgmlTreeCrowns(cfg["pasta"], split=split)
             for i in range(len(ds)):
-                image, _ = ds[i]
+                image = torch.from_numpy(np.ascontiguousarray(spec(ds[i].bands)))
                 store.save(split, i, predict_crowns(model, image, device, args.limiar_score,
                                                     tta=args.tta, tta_votes=args.tta_votos))
-            manifests[split] = split_manifest(ds.images)
+            manifests[split] = split_manifest(ds)
             print(f"{split}: {len(ds)} imagens exportadas")
     tta = " com TTA" if args.tta else ""
     store.write_info(metodo=f"aluno {run_dir.name}{tta} ({args.modelo}.pt, época {ckpt['epoca']})",

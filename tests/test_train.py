@@ -373,6 +373,9 @@ def test_exportar_previsoes_do_aluno(dados_falsos, tmp_path):
                    "--dispositivo", "cpu", "--saida", str(tmp_path / "runs"), "--epocas", "1",
                    "--max-passos-por-epoca", "1", "--paciencia", "0",
                    "--peso-consistencia", "0"])
+    # Prever não precisa das copas do professor: sem as da validação, exporta igual.
+    import shutil
+    shutil.rmtree(str(pseudo) + "/val")
     pasta = exportar(["--run", str(run), "--divisoes", "val", "--dispositivo", "cpu",
                       "--saida", str(tmp_path / "prev")])
     store = PredictionStore(pasta)
