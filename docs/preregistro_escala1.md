@@ -53,3 +53,17 @@ python3 scripts/final_test.py "Aluno Dt2 E2=runs/dt2_e2_s*" "Aluno Dt2 x1=runs/d
     --pasta data/cerrado_v2 --copas data/pseudo/cerrado_v3 --previsoes previsoes_calibracao \
     --saida saidas/calib_escala1 --motivo "aluno Dt2 na escala 1,0 (preregistro_escala1.md)"
 ```
+
+## Resultado (02/01/2027): abandonado por falta de memória
+
+O primeiro treino na escala 1,0 (`dt2_x1_e1_s0`, GPU 0) parou com
+`CUDA out of memory` (7,8 GB da RTX 2080; faltaram 308 MB na cabeça de
+máscara), mesmo com lote 1, precisão mista e
+`PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:128`. Pela regra fixada, a
+tentativa é registrada e abandonada, sem outras variações (recortes menores,
+congelar camadas ou outra GPU mudariam mais de uma coisa ao mesmo tempo).
+
+Fica o aluno Dt2 E2 na escala 0,5 (`runs/dt2_e2_s0..2`) para o teste do
+Felipe. No artigo, a diferença nos contornos finos (F1 com IoU 0,75) é
+atribuída, como hipótese, à resolução do aluno, e a escala 1,0 fica como
+trabalho futuro, limitada pela memória da GPU.
