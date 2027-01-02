@@ -90,7 +90,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rsskd.augment import RandomDihedral, make_loader  # noqa: E402
+from rsskd.augment import RandomDihedral, StrongAugment, make_loader  # noqa: E402
+from rsskd.ignore import enable_ignore  # noqa: E402
 from rsskd.data import DEFAULT_DIR  # noqa: E402
 from rsskd.dataset import CrownDataset  # noqa: E402
 from rsskd.detector import build_student  # noqa: E402
@@ -119,6 +120,11 @@ def parse_args(argv=None):
                     help="artigo (padrão), sorteio, nenhuma ou lista (ex.: flip,rot90)")
     ap.add_argument("--peso-consistencia", type=float, default=1.0,
                     help="lambda da consistência; 0 desliga")
+    ap.add_argument("--aumento", default="d4", choices=["d4", "forte"],
+                    help="d4: 8 orientações; forte: d4 + ganho por banda, brilho e ruído "
+                         "(aluno ruidoso, docs/preregistro_aluno_ruidoso.md)")
+    ap.add_argument("--ignorar", default=None, metavar="PASTA",
+                    help="copas incertas do professor, fora da perda (rsskd/ignore.py)")
     ap.add_argument("--sem-aumento", action="store_true",
                     help="desliga as rotações/espelhamentos sorteados")
     ap.add_argument("--sem-pretreino", action="store_true")
@@ -217,7 +223,9 @@ def main(argv=None):
     spec = InputSpec.load(args.entrada)
     train_ds = CrownDataset("train", args.copas_versoes or args.copas, spec,
                             dataset_dir=args.pasta,
-                            transform=None if args.sem_aumento else RandomDihedral())
+                            transform=None if args.sem_aumento else
+                            (StrongAugment() if args.aumento == "forte" else RandomDihedral()),
+                            ignore_dir=args.ignorar)
     loader = make_loader(train_ds, batch_size=args.lote, shuffle=True)
     # Validação: sem aumento de dados, para coincidir com a referência.
     val_ds = CrownDataset("val", args.copas, spec, dataset_dir=args.pasta)
@@ -229,6 +237,8 @@ def main(argv=None):
 
     model = build_student(spec.in_channels, not args.sem_pretreino,
                           image_size=image_size).to(device)
+    if args.ignorar:
+        enable_ignore(model)
 
     # Ajuste fino: pesos iniciais de outro treino (experimento de rótulos).
     if args.iniciar_de:

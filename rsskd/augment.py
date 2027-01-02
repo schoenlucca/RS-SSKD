@@ -89,6 +89,39 @@ class RandomDihedral:
         return dihedral(bands, k, flip), dihedral(crowns, k, flip)
 
 
+class StrongAugment:
+    """D4 + ruído fotométrico: o "aluno ruidoso" (docs/preregistro_aluno_ruidoso.md).
+
+    Com só as 8 orientações exatas, o aluno vê as mesmas cores do professor e
+    tende a copiá-lo, erros incluídos. No auto-treino com aluno ruidoso (Xie
+    et al., 2020, Noisy Student), o aluno só supera o professor quando treina
+    com entradas perturbadas. Aqui, sobre as bandas brutas (antes do NDVI e da
+    normalização), a cada imagem:
+      - um ganho por banda, sorteado em [1 - ganho, 1 + ganho] (iluminação e
+        calibração diferentes entre voos);
+      - um brilho comum a todas as bandas, no mesmo intervalo;
+      - ruído gaussiano com desvio `ruido` x o desvio da banda.
+    As copas não mudam: a geometria é a mesma do RandomDihedral.
+    """
+
+    def __init__(self, gain: float = 0.2, noise: float = 0.05):
+        self.gain, self.noise = gain, noise
+        self.geo = RandomDihedral()
+
+    def _u(self, n: int) -> np.ndarray:
+        return (1 - self.gain + 2 * self.gain * torch.rand(n)).numpy()
+
+    def __call__(self, bands: np.ndarray, crowns: np.ndarray):
+        bands, crowns = self.geo(bands, crowns)
+        b = bands.astype(np.float32, copy=True)
+        c = b.shape[0]
+        b *= (self._u(c) * self._u(1)).reshape(c, 1, 1)
+        if self.noise > 0:
+            sd = b.reshape(c, -1).std(axis=1).reshape(c, 1, 1)
+            b += torch.randn(b.shape).numpy() * (self.noise * sd)
+        return np.clip(b, 0, None), crowns
+
+
 # --------------------------------------------------------------------------
 # Lotes
 # --------------------------------------------------------------------------
