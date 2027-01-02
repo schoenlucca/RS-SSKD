@@ -111,6 +111,31 @@ def paired_bootstrap(rows_a: list[dict], rows_b: list[dict], metric: str = "f1",
     return {"diferenca": diff, "inf": float(lo), "sup": float(hi), "p": p}
 
 
+def paired_bootstrap_mean(values_a, values_b, n_boot: int = 10000, alpha: float = 0.05,
+                          seed: int = 0) -> dict:
+    """Diferença das médias A - B de uma grandeza por imagem (ex.: erro de
+    contagem, IoU de pixel), pareada nas imagens. Imagens com valor ausente
+    (NaN) em qualquer dos dois métodos ficam de fora. Mesmo formato de
+    paired_bootstrap."""
+    a, b = np.asarray(values_a, float), np.asarray(values_b, float)
+    if a.shape != b.shape:
+        raise ValueError(f"Os métodos têm {len(a)} e {len(b)} imagens.")
+    ok = ~(np.isnan(a) | np.isnan(b))
+    d = a[ok] - b[ok]
+    if len(d) < 2:                      # ex.: IoU por copa sem acertos
+        nan = float("nan")
+        return {"diferenca": nan, "inf": nan, "sup": nan, "p": nan, "n": int(len(d))}
+    diff = float(d.mean())
+    boot = d[_draws(len(d), n_boot, seed)].mean(axis=1)
+    lo, hi = np.percentile(boot, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    if diff == 0:
+        p = 1.0
+    else:
+        opposite = np.mean(boot <= 0) if diff > 0 else np.mean(boot >= 0)
+        p = float(min(1.0, 2 * opposite))
+    return {"diferenca": diff, "inf": float(lo), "sup": float(hi), "p": p, "n": int(len(d))}
+
+
 def format_ci(ci: dict, digits: int = 3) -> str:
     """'0,521 [0,489; 0,553]', com vírgula decimal, para tabelas."""
     def f(x):

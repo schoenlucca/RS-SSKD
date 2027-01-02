@@ -44,6 +44,8 @@ import json
 import statistics
 import sys
 from datetime import datetime
+
+import numpy as np
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -54,7 +56,7 @@ from rsskd.data import DEFAULT_DIR, AgmlTreeCrowns, mask_to_instances  # noqa: E
 from rsskd.evaluation import CrownMetrics, common_area_error  # noqa: E402
 from rsskd.paths import MissingFileError, require  # noqa: E402
 from rsskd.predictions import PredictionStore, check_against  # noqa: E402
-from rsskd.stats import COLUMNS, format_ci, paired_bootstrap  # noqa: E402
+from rsskd.stats import COLUMNS, format_ci, paired_bootstrap, paired_bootstrap_mean  # noqa: E402
 
 METRICS = [("precisao", "P", ".2f"), ("revocacao", "R", ".2f"), ("f1", "F1", ".3f"),
            ("f1_iou25", "F1 (IoU 0,25)", ".3f"), ("f1_iou75", "F1 (IoU 0,75)", ".3f"),
@@ -101,6 +103,58 @@ def pooled_rows(metrics: list[CrownMetrics]) -> list[dict]:
         row = {"indice": per_seed[0]["indice"]}
         row |= {c: sum(float(r[c]) for r in per_seed) for c in COLUMNS}
         out.append(row)
+    return out
+
+
+# Outras métricas comparadas com o mesmo bootstrap pareado (--comparar):
+# (chave, rótulo, o que é melhor).
+OTHER_METRICS = [("f1_iou25", "F1 (IoU 0,25)", "maior"), ("f1_iou75", "F1 (IoU 0,75)", "maior"),
+                 ("iou_copa", "IoU por copa", "maior"), ("iou_pixel", "IoU de pixel", "maior"),
+                 ("erro_contagem", "Erro de contagem", "menor")]
+
+
+def per_image(metrics: list[CrownMetrics], key: str) -> np.ndarray:
+    """Valor por imagem, média das sementes. iou_copa fica NaN onde a semente
+    não acertou nenhuma copa (como no resumo, que só conta imagens com acerto)."""
+    vals = []
+    for m in metrics:
+        if key == "erro_contagem":
+            v = [abs(r["n_pred"] - r["n_ref"]) for r in m.rows]
+        elif key == "iou_copa":
+            v = [r["iou_copa"] if r["tp"] else np.nan for r in m.rows]
+        else:
+            v = [r[key] for r in m.rows]
+        vals.append(np.asarray(v, float))
+    if key != "iou_copa":
+        return np.mean(vals, axis=0)
+    import warnings
+
+    with warnings.catch_warnings():                 # imagem sem acerto em nenhuma semente
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(np.stack(vals), axis=0)
+
+
+def threshold_rows(metrics: list[CrownMetrics], thr: int) -> list[dict]:
+    """Contagens por imagem no limiar de IoU `thr` (25, 75), somadas nas sementes."""
+    out = []
+    for per_seed in zip(*(m.rows for m in metrics)):
+        tp = sum(float(r[f"tp_iou{thr}"]) for r in per_seed)
+        n_pred = sum(float(r["n_pred"]) for r in per_seed)
+        n_ref = sum(float(r["n_ref"]) for r in per_seed)
+        out.append({"indice": per_seed[0]["indice"], "tp": tp, "fp": n_pred - tp,
+                    "fn": n_ref - tp, "n_pred": n_pred, "n_ref": n_ref})
+    return out
+
+
+def compare_other(ma: list[CrownMetrics], mb: list[CrownMetrics], n_boot: int) -> dict:
+    out = {}
+    for key, _, _ in OTHER_METRICS:
+        if key.startswith("f1_iou"):
+            thr = int(key[6:])
+            out[key] = paired_bootstrap(threshold_rows(ma, thr), threshold_rows(mb, thr),
+                                        "f1", n_boot)
+        else:
+            out[key] = paired_bootstrap_mean(per_image(ma, key), per_image(mb, key), n_boot)
     return out
 
 
@@ -209,6 +263,18 @@ def main(argv=None):
             d = paired_bootstrap(pooled[a], pooled[b], "f1", args.bootstrap)
             pairs[f"{a} − {b}"] = d
             lines.append(f"| {a} − {b} | {format_ci(d)} | {d['p']:.3f} |")
+        other = {}
+        for a, b in args.comparar:
+            other[f"{a} − {b}"] = compare_other(methods[a], methods[b], args.bootstrap)
+        lines += ["", "Outras métricas, A − B, mesmo bootstrap pareado (médias por imagem "
+                      "entre as sementes):", "",
+                  "| A − B | " + " | ".join(f"{lab} ({best} é melhor)"
+                                            for _, lab, best in OTHER_METRICS) + " |",
+                  "|---|" + "---|" * len(OTHER_METRICS)]
+        for name, ds in other.items():
+            lines.append(f"| {name} | " + " | ".join(
+                f"{format_ci(ds[k])}, p = {ds[k]['p']:.3f}" for k, _, _ in OTHER_METRICS) + " |")
+        pairs = {k: v | {"outras": other[k]} for k, v in pairs.items()}
     common = common_area_error({n: ms[0] for n, ms in methods.items()})
     lines += ["", f"Erro relativo de área nas {common['n_copas']} copas da referência que "
                   "todos os métodos acertaram (1ª semente de cada):", "",

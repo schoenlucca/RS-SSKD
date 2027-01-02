@@ -40,8 +40,44 @@ def test_avaliacao_final_com_sementes(dados_falsos, tmp_path):
     assert "Aluno − TEBAKA" in js["comparacoes"]
     assert js["comparacoes"]["Aluno − TEBAKA"]["diferenca"] == pytest.approx(
         js["diferenca_f1_tebaka"]["Aluno"]["diferenca"])
+    outras = js["comparacoes"]["Aluno − TEBAKA"]["outras"]
+    assert set(outras) == {"f1_iou25", "f1_iou75", "iou_copa", "iou_pixel", "erro_contagem"}
+    assert "Erro de contagem (menor é melhor)" in (tmp_path / "saidas" / "final_val.md").read_text(
+        encoding="utf-8")
     with pytest.raises(SystemExit):
         final(args + ["--comparar", "Aluno", "Nenhum"])
+
+
+def test_outras_metricas_na_escala_de_uma_semente():
+    # 2 sementes contra 1 método: erro de contagem e IoU são médias, não somas.
+    from final_test import compare_other
+
+    from rsskd.evaluation import CrownMetrics
+    import numpy as np
+
+    ref = np.zeros((8, 8), np.int32)
+    ref[:4, :4], ref[4:, 4:] = 1, 2
+    so_um = ref.copy()
+    so_um[ref == 2] = 0
+    def metr(preds):
+        m = CrownMetrics(extra_thr=(0.25, 0.75))
+        for i, p in enumerate(preds):
+            m.add(p, ref, index=i)
+        return m
+    a = [metr([ref, so_um, ref]), metr([ref, so_um, ref])]      # erra 1 copa na imagem 1
+    b = [metr([so_um, so_um, so_um])]                           # erra 1 copa em todas
+    d = compare_other(a, b, 500)
+    assert d["erro_contagem"]["diferenca"] == pytest.approx(-2 / 3)
+    assert d["iou_copa"]["diferenca"] == pytest.approx(0.0)
+    assert d["f1_iou25"]["diferenca"] > 0
+
+
+def test_bootstrap_de_medias_ignora_nan():
+    from rsskd.stats import paired_bootstrap_mean
+    import numpy as np
+
+    d = paired_bootstrap_mean([1.0, 2.0, np.nan, 4.0], [0.0, 1.0, 5.0, 3.0], 500)
+    assert d["diferenca"] == pytest.approx(1.0) and d["n"] == 3 and d["inf"] == d["sup"] == 1.0
 
 
 def test_sementes_somadas_por_imagem():
