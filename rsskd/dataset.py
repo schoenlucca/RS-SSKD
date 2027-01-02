@@ -41,6 +41,7 @@ from .teacher import instances_to_targets
 # Uma transformação recebe (bandas (C, H, W), copas (H, W)) e devolve o par
 # transformado. Os aumentos de dados da parte 2c seguem esse formato: girar
 # a imagem de etiquetas junto com as bandas mantém as copas alinhadas.
+IGNORE_OFFSET = 1_000_000
 Transform = Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
 
 
@@ -58,8 +59,12 @@ class CrownDataset(Dataset):
 
     def __init__(self, split: str, pseudo_dir: str | Path, spec: InputSpec,
                  dataset_dir: str | Path = DEFAULT_DIR,
-                 transform: Transform | None = None):
+                 transform: Transform | None = None,
+                 ignore_dir: str | Path | None = None):
         self.split = split
+        # Regiões que o professor não sabe classificar (rsskd/ignore.py):
+        # ficam fora da perda em vez de virarem fundo.
+        self.ignore = PseudoLabelStore(ignore_dir) if ignore_dir else None
         self.spec = spec
         self.transform = transform
         self.images = AgmlTreeCrowns(dataset_dir, split=split)
@@ -86,8 +91,21 @@ class CrownDataset(Dataset):
     def __getitem__(self, i: int) -> tuple[torch.Tensor, dict]:
         bands = self.images[i].bands
         crowns = self.store.load(self.split, i)        # (H, W), 0..N
+        ign = None
+        if self.ignore is not None:
+            # As copas ignoradas entram na mesma imagem de etiquetas, acima de
+            # IGNORE_OFFSET, para a transformação girá-las junto; onde há copa
+            # do professor, a copa vence.
+            ig = self.ignore.load(self.split, i)
+            crowns = crowns.astype(np.int64)
+            free = (ig > 0) & (crowns == 0)
+            crowns[free] = ig[free].astype(np.int64) + IGNORE_OFFSET
         if self.transform is not None:
             bands, crowns = self.transform(bands, crowns)
+        if self.ignore is not None:
+            crowns = np.asarray(crowns)
+            ign = np.where(crowns >= IGNORE_OFFSET, crowns - IGNORE_OFFSET, 0)
+            crowns = np.where(crowns >= IGNORE_OFFSET, 0, crowns)
 
         # Entrada: 5 bandas + NDVI, normalizadas (parte 2a).
         image = torch.from_numpy(np.ascontiguousarray(self.spec(bands)))
@@ -100,6 +118,9 @@ class CrownDataset(Dataset):
             "masks": torch.from_numpy(t["masks"]),
             "image_id": torch.tensor(i),
         }
+        if ign is not None:
+            target["ignore_boxes"] = torch.from_numpy(
+                instances_to_targets(ign)["boxes"]).reshape(-1, 4)
         return image, target
 
     def reference(self, i: int) -> np.ndarray:
