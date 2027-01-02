@@ -66,3 +66,12 @@ def test_copas_vao_para_as_bandas_e_a_escala(tmp_path, fator):
     with pytest.raises(SystemExit):
         generate(tmp_path / "c", out, _quadrado, ["train"], tmp_path / "proj", fator, 0.5,
                  log=lambda *_: None)
+
+
+def test_faixa_de_copas_incertas():
+    m = np.zeros((3, 10, 10), bool)
+    m[0, 0:4, 0:4] = True
+    m[1, 5:9, 5:9] = True
+    m[2, 0:3, 7:10] = True
+    lab = masks_to_labels(m, np.array([0.8, 0.2, 0.05]), min_score=0.1, max_score=0.3)
+    assert lab.max() == 1 and lab[6, 6] == 1 and lab[1, 1] == 0 and lab[1, 8] == 0

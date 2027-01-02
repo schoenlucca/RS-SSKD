@@ -42,13 +42,16 @@ from rsskd.labeling import load_rgb, rgb_offset  # noqa: E402
 from rsskd.pseudolabels import PARAMS_FILE, PseudoLabelStore  # noqa: E402
 
 
-def masks_to_labels(masks: np.ndarray, scores: np.ndarray, min_score: float) -> np.ndarray:
-    """Etiquetas 1..N das máscaras com score >= min_score; onde duas se
-    sobrepõem, fica a de score maior (a mais confiante)."""
+def masks_to_labels(masks: np.ndarray, scores: np.ndarray, min_score: float,
+                    max_score: float = np.inf) -> np.ndarray:
+    """Etiquetas 1..N das máscaras com min_score <= score < max_score; onde
+    duas se sobrepõem, fica a de score maior (a mais confiante)."""
     h, w = masks.shape[1:] if len(masks) else (0, 0)
     out = np.zeros((h, w), np.int32)
     k = 0
     for i in np.argsort(-scores):
+        if scores[i] >= max_score:
+            continue
         if scores[i] < min_score:
             break
         free = masks[i] & (out == 0)
@@ -58,7 +61,8 @@ def masks_to_labels(masks: np.ndarray, scores: np.ndarray, min_score: float) -> 
     return out
 
 
-def predict_labels(predictor, rgb: np.ndarray, factor: float, min_score: float) -> np.ndarray:
+def predict_labels(predictor, rgb: np.ndarray, factor: float, min_score: float,
+                   max_score: float = np.inf) -> np.ndarray:
     """Copas do Detectree2 na foto RGB (H, W, 3), no tamanho da foto."""
     import cv2
 
@@ -73,7 +77,7 @@ def predict_labels(predictor, rgb: np.ndarray, factor: float, min_score: float) 
     if factor != 1:
         masks = np.stack([cv2.resize(m.astype(np.uint8), (w, h),
                                      interpolation=cv2.INTER_NEAREST) > 0 for m in masks])
-    return masks_to_labels(masks, inst.scores.numpy(), min_score)
+    return masks_to_labels(masks, inst.scores.numpy(), min_score, max_score)
 
 
 def crop_tile(labels: np.ndarray, y0: int, x0: int, tile: int) -> np.ndarray:
@@ -86,11 +90,14 @@ def crop_tile(labels: np.ndarray, y0: int, x0: int, tile: int) -> np.ndarray:
 
 
 def generate(dataset_dir, out_dir, predictor, splits, origin, factor, min_score,
-             min_area=10, info=None, log=print) -> dict:
+             min_area=10, info=None, log=print, max_score=np.inf) -> dict:
+    """max_score finito: grava só as detecções incertas, com
+    min_score <= score < max_score, para o --ignorar do train_student.py."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     params = {"professor": {"tipo": "Detectree2", **(info or {}), "reamostrar": factor,
-                            "limiar_score": min_score},
+                            "limiar_score": min_score}
+                           | ({"limiar_score_max": max_score} if np.isfinite(max_score) else {}),
               "criado_em": datetime.now().isoformat(timespec="seconds")}
     p = out / PARAMS_FILE
     if p.exists():
@@ -120,7 +127,8 @@ def generate(dataset_dir, out_dir, predictor, splits, origin, factor, min_score,
                 bands = read_capture(cap, 1.0)
                 rgb = load_rgb(cap, bands.shape[1:])
                 dy, dx = rgb_offset(rgb, bands[gi])
-                full = shift_labels(predict_labels(predictor, rgb, factor, min_score), dy, dx)
+                full = shift_labels(predict_labels(predictor, rgb, factor, min_score, max_score),
+                                    dy, dx)
                 cache = {key: downscale_labels(full, round(1 / scale), min_area)}
             lab = crop_tile(cache[key], int(meta["y0"]), int(meta["x0"]), tile)
             store.save(split, i, lab)
@@ -143,6 +151,9 @@ def main(argv=None):
     ap.add_argument("--limiar-score", type=float, default=0.3)
     ap.add_argument("--saida", required=True)
     ap.add_argument("--dispositivo", default=None, help="cuda ou cpu; padrão: cuda se houver")
+    ap.add_argument("--ignorar-abaixo-de", type=float, default=None, metavar="S",
+                    help="grava só as copas incertas, com S <= score < --limiar-score, "
+                         "para o --ignorar do train_student.py")
     ap.add_argument("--config-zoo", default="COCO-InstanceSegmentation/mask_rcnn_R_101_FPN_3x.yaml")
     args = ap.parse_args(argv)
 
@@ -153,12 +164,18 @@ def main(argv=None):
         args.dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Detectree2 em {args.dispositivo}, escala {args.reamostrar}, limiar {args.limiar_score}")
 
+    low = args.ignorar_abaixo_de
     pred = build_predictor(SimpleNamespace(config_file=None, config_zoo=args.config_zoo,
-                                           pesos=args.pesos, limiar_score=args.limiar_score,
+                                           pesos=args.pesos,
+                                           limiar_score=args.limiar_score if low is None else low,
                                            max_copas=500, dispositivo=args.dispositivo))
-    counts = generate(args.pasta, args.saida, pred, args.divisoes, args.origem,
-                      args.reamostrar, args.limiar_score,
-                      info={"pesos": args.pesos})
+    if low is None:
+        counts = generate(args.pasta, args.saida, pred, args.divisoes, args.origem,
+                          args.reamostrar, args.limiar_score, info={"pesos": args.pesos})
+    else:
+        counts = generate(args.pasta, args.saida, pred, args.divisoes, args.origem,
+                          args.reamostrar, low, info={"pesos": args.pesos},
+                          max_score=args.limiar_score)
     print(f"Pronto: {counts}. Copas do professor Detectree2 em {args.saida}/")
 
 
